@@ -113,5 +113,12 @@ export function confirmBox(text) { return window.confirm(text); }
 
 export const opts = (rows, labelKey = "name") => rows.map(r => ({ value: r.id, label: r[labelKey] }));
 
-export const UNITS = ["pcs", "box", "pack", "set", "roll", "ream", "m"];
+export const UNITS = ["pcs", "box", "pack", "set", "pair", "kit", "roll", "ream", "m"];
+export const UNIT_NAMES = {
+  pcs: "pcs — pieces", box: "box", pack: "pack", set: "set", pair: "pair", kit: "kit",
+  roll: "roll", ream: "ream (paper)", m: "m — metres",
+};
+// units a movement can be entered in: the stock unit, plus the pack if the product has one
+export const unitChoices = p => [{ value: p.unit, label: p.unit },
+  ...(p.pack_unit ? [{ value: p.pack_unit, label: `${p.pack_unit} (= ${p.pack_size} ${p.unit})` }] : [])];
 export const pill = (text, color = "gray") => `<span class="badge ${color}">${esc(text)}</span>`;

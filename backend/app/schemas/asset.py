@@ -81,6 +81,23 @@ class TransferIn(BaseModel):
     note: str | None = Field(default=None, max_length=255)
 
 
+class OwnerChange(BaseModel):
+    """Switch owner directly (user A -> user B), or user_id=null to take it back to stock."""
+
+    user_id: int | None
+    move_to_user_location: bool = True   # asset follows the new owner's desk / office
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ReassignIn(BaseModel):
+    """Hand over ALL assets of one person (e.g. employee leaves or changes role)."""
+
+    from_user_id: int
+    to_user_id: int | None = None        # None = everything back to stock
+    location_id: int | None = None       # where returned items go (when to_user_id is None)
+    note: str | None = Field(default=None, max_length=255)
+
+
 class ReturnIn(BaseModel):
     location_id: int | None = None
     note: str | None = None

@@ -63,7 +63,7 @@ async function unitsTab(box, { mgr, cats, locations, departments, users, supplie
       <label class="switch"><input type="checkbox" id="exp" ${state.expiring_only ? "checked" : ""}><span></span> Expiring only</label>
       ${state.name ? `<button class="btn sm" id="clearModel">Model: ${esc(state.name)} ✕</button>` : ""}
       <span class="spacer"></span>
-      ${mgr ? `<button class="btn primary" id="add">+ Units</button>`
+      ${mgr ? `<button class="btn" id="reassign">⇄ Hand over all assets</button><button class="btn primary" id="add">+ Units</button>`
             : `<button class="btn" id="reqNew">Request asset</button><button class="btn primary" id="reqBuy">Request purchase</button>`}
     </div><div id="list"></div>`;
 
@@ -96,7 +96,8 @@ async function unitsTab(box, { mgr, cats, locations, departments, users, supplie
       { title: "Value", render: a => money(a.current_value ?? a.purchase_price) },
       { title: "", render: a => `<div class="actions">
         <button class="btn sm ghost" data-act="hist" data-id="${a.id}">History</button>
-        ${mgr ? `<button class="btn sm" data-act="move" data-id="${a.id}">⇄ Move</button>
+        ${mgr ? `<button class="btn sm primary" data-act="owner" data-id="${a.id}">👤 ${a.owner_id ? "Change owner" : "Assign"}</button>
+          <button class="btn sm" data-act="move" data-id="${a.id}">⇄ Move</button>
           <button class="btn sm ghost" data-act="edit" data-id="${a.id}">Edit</button>`
               : `<button class="btn sm" data-act="repair" data-id="${a.id}">Repair / change</button>`}</div>` },
     ], data.items, mgr ? "No assets" : "No assets assigned to you");
@@ -105,8 +106,27 @@ async function unitsTab(box, { mgr, cats, locations, departments, users, supplie
   };
 
   const act = async (what, a) => {
-    if (what === "edit") formModal(`Edit ${a.asset_tag}`, [{ name: "serial_number", label: "Serial number" }, ...detailFields],
-      async v => { await api(`/assets/${a.id}`, { method: "PUT", body: v }); toast("Saved — changes logged in Movements"); load(); }, a);
+    if (what === "edit") formModal(`Edit ${a.asset_tag}`, [
+      { name: "owner_id", label: "Owner", type: "select", options: opts(users, "full_name"), int: true, hint: "Empty = in stock (nobody)" },
+      { name: "serial_number", label: "Serial number" }, ...detailFields,
+    ], async v => {
+      const { owner_id, ...details } = v;
+      await api(`/assets/${a.id}`, { method: "PUT", body: details });
+      if ((owner_id || null) !== (a.owner_id || null)) {   // owner switched in the edit form
+        await api(`/assets/${a.id}/owner`, { method: "POST", body: { user_id: owner_id || null, move_to_user_location: false, note: "Changed in edit form" } });
+      }
+      toast("Saved — changes logged in Movements"); load();
+    }, a);
+    if (what === "owner") formModal(`${a.owner_id ? "Change owner" : "Assign"} — ${a.asset_tag} ${a.name}`, [
+      { name: "user_id", label: "New owner", type: "select", int: true, hint: "Empty = take back to stock",
+        options: users.filter(u => u.id !== a.owner_id).map(u => ({ value: u.id, label: `${u.full_name}${u.location_id ? " · " + name(locations, u.location_id) : ""}` })) },
+      { name: "move_to_user_location", label: "Location", type: "checkbox", default: true, hint: "Move the asset to the new owner's location" },
+      { name: "note", label: "Reason / note", full: true },
+    ], async v => {
+      const r = await api(`/assets/${a.id}/owner`, { method: "POST", body: { ...v, user_id: v.user_id || null } });
+      toast(r.owner_id ? `${a.asset_tag} now belongs to ${name(users, r.owner_id, "full_name")}` : `${a.asset_tag} returned to stock`);
+      load();
+    }, {}, a.owner_id ? "Change owner" : "Assign", { intro: `Current owner: <b>${esc(name(users, a.owner_id, "full_name"))}</b>. The change is written to the movement log.` });
     if (what === "move") formModal(`Move ${a.asset_tag} — ${a.name}`, [
       { name: "user_id", label: `Give to user (now: ${name(users, a.owner_id, "full_name")})`, type: "select", options: opts(users, "full_name"), int: true },
       { name: "clear_owner", label: "Return to stock", type: "checkbox", hint: "Remove current owner" },
@@ -141,6 +161,15 @@ async function unitsTab(box, { mgr, cats, locations, departments, users, supplie
   box.querySelector("#st").onchange = e => { state.status = e.target.value; state.page = 1; load(); };
   box.querySelector("#exp").onchange = e => { state.expiring_only = e.target.checked; state.page = 1; load(); };
   box.querySelector("#clearModel")?.addEventListener("click", () => { state.name = ""; state.page = 1; unitsTab(box, { mgr, cats, locations, departments, users, suppliers }); });
+  box.querySelector("#reassign")?.addEventListener("click", () => formModal("Hand over all assets of a person", [
+    { name: "from_user_id", label: "From (current owner)", type: "select", required: true, int: true, options: opts(users, "full_name") },
+    { name: "to_user_id", label: "To (new owner)", type: "select", int: true, options: opts(users, "full_name"), hint: "Empty = everything back to stock" },
+    { name: "location_id", label: "Return location (when back to stock)", type: "select", int: true, options: opts(locations) },
+    { name: "note", label: "Reason", full: true, hint: "e.g. employee left, role change" },
+  ], async v => {
+    const moved = await api("/assets/reassign", { method: "POST", body: v });
+    toast(`${moved.length} asset(s) handed over: ${moved.map(a => a.asset_tag).join(", ")}`, "success", 6000); load();
+  }, {}, "Hand over", { intro: "Every asset of the person moves in one step; each unit gets its own movement record." }));
   box.querySelector("#reqNew")?.addEventListener("click", () => location.hash = "#/requests/new");
   box.querySelector("#reqBuy")?.addEventListener("click", () => location.hash = "#/requests/purchase");
   box.querySelector("#add")?.addEventListener("click", () => formModal("Register new units", [

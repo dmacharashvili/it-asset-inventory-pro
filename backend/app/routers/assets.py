@@ -12,7 +12,8 @@ from app.core.security import get_current_active_user, is_manager, require_admin
 from app.database import get_db
 from app.debug import debug_print
 from app.models import Asset, Category, StockMovement, User
-from app.schemas.asset import AssetCreate, AssetOut, AssetUpdate, AssignIn, ReturnIn, TransferIn
+from app.schemas.asset import (AssetCreate, AssetOut, AssetUpdate, AssignIn, OwnerChange, ReassignIn, ReturnIn,
+                               TransferIn)
 from app.schemas.common import Page
 from app.schemas.product import MovementOut
 from app.services.audit_service import log_action
@@ -103,6 +104,38 @@ def summary(db: Session = Depends(get_db), _: User = Depends(require_manager_or_
     items = sorted(models.values(), key=lambda m: (m["category"], m["name"]))
     totals = {k: sum(m[k] for m in items) for k in ("total", "in_stock", "assigned", "in_repair", "retired")}
     return {"items": items, "totals": totals}
+
+
+@router.post("/reassign", response_model=list[AssetOut])
+def reassign_all(data: ReassignIn, db: Session = Depends(get_db), user: User = Depends(require_manager_or_above)):
+    """Move every asset of one person to another person (or back to stock). One movement per unit."""
+    source = db.get(User, data.from_user_id)
+    if not source:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    target = None
+    if data.to_user_id:
+        target = db.get(User, data.to_user_id)
+        if not target or not target.is_active:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "New owner not found or blocked")
+        if target.id == source.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a different person")
+    items = db.scalars(select(Asset).where(Asset.owner_id == source.id, Asset.is_active.is_(True))
+                       .order_by(Asset.asset_tag)).all()
+    if not items:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{source.full_name} has no assets")
+    note = data.note or (f"Handover {source.full_name} → {target.full_name}" if target
+                         else f"Returned from {source.full_name}")
+    for asset in items:
+        if target:
+            apply_asset_change(db, asset, user, owner_id=target.id, status="assigned",
+                               location_id=target.location_id or asset.location_id, reason=note)
+        else:
+            apply_asset_change(db, asset, user, owner_id=None, status="in_stock",
+                               location_id=data.location_id or asset.location_id, reason=note)
+    log_action(db, user.id, "reassign", "user", source.id, {"to": target.id if target else None, "assets": len(items)})
+    db.commit()
+    debug_print("assets reassigned", count=len(items), source=source.email, target=target.email if target else "stock")
+    return [to_out(a) for a in items]
 
 
 @router.get("/my", response_model=list[AssetOut])
@@ -211,6 +244,30 @@ def transfer_asset(asset_id: int, data: TransferIn, db: Session = Depends(get_db
     if not moves:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing changed")
     log_action(db, user.id, "transfer", "asset", asset.id, {"movements": len(moves)})
+    db.commit()
+    return to_out(asset)
+
+
+@router.post("/{asset_id}/owner", response_model=AssetOut)
+def change_owner(asset_id: int, data: OwnerChange, db: Session = Depends(get_db),
+                 user: User = Depends(require_manager_or_above)):
+    """Owner switching: give the asset straight to another person (no return needed), or back to stock."""
+    asset = _get_visible(db, asset_id, user)
+    if data.user_id == asset.owner_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This person already owns the asset")
+    if data.user_id is None:
+        apply_asset_change(db, asset, user, owner_id=None, status="in_stock", reason=data.note or "Returned to stock")
+    else:
+        if asset.status == "retired":
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Asset is retired")
+        target = db.get(User, data.user_id)
+        if not target or not target.is_active:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "User not found or blocked")
+        kw = {"owner_id": target.id, "status": "assigned"}
+        if data.move_to_user_location and target.location_id:
+            kw["location_id"] = target.location_id
+        apply_asset_change(db, asset, user, reason=data.note or "Owner changed", **kw)
+    log_action(db, user.id, "owner", "asset", asset.id, {"to": data.user_id})
     db.commit()
     return to_out(asset)
 

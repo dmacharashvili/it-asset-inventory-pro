@@ -1,6 +1,6 @@
 // Stock (products): search, filter, CRUD, register movements, request items.
 import { api, auth } from "../api.js";
-import { UNITS, badge, esc, fmtDateTime, formModal, modal, money, opts, pager, showError, table, toast } from "../ui.js";
+import { UNITS, UNIT_NAMES, badge, unitChoices, esc, fmtDateTime, formModal, modal, money, opts, pager, showError, table, toast } from "../ui.js";
 
 let state = { page: 1, search: "", category_id: "", low_stock: false };
 
@@ -26,8 +26,11 @@ export default async function products(view) {
     { name: "name", label: "Name", required: true, full: true },
     { name: "sku", label: "SKU (product code)", required: true },
     { name: "category_id", label: "Category", type: "select", options: opts(cats), required: true, int: true },
-    { name: "unit", label: "Unit (whole numbers)", type: "select", required: true, default: "pcs",
-      options: UNITS.map(u => ({ value: u, label: u })) },
+    { name: "unit", label: "Stock unit", type: "select", required: true, default: "pcs",
+      options: UNITS.map(u => ({ value: u, label: UNIT_NAMES[u] })), hint: "Stock is counted in this unit (whole numbers)" },
+    { name: "pack_unit", label: "Pack unit (optional)", type: "select",
+      options: UNITS.map(u => ({ value: u, label: UNIT_NAMES[u] })), hint: "e.g. box — lets you receive / issue whole packs" },
+    { name: "pack_size", label: "Units per pack", type: "number", min: 2, int: true, hint: "e.g. 10 → 1 box = 10 pcs" },
     { name: "price", label: "Price (₾)", type: "number", step: "0.01", min: 0 },
     { name: "reorder_level", label: "Reorder level (warning)", type: "number", default: 10, min: 0 },
     { name: "min_stock_level", label: "Minimum level (critical)", type: "number", default: 5, min: 0 },
@@ -45,13 +48,15 @@ export default async function products(view) {
       { title: "SKU", render: p => `<span class="mono">${esc(p.sku)}</span>` },
       { title: "Name", render: p => `<b>${esc(p.name)}</b>` },
       { title: "Category", render: p => esc(catName(p.category_id)) },
-      { title: "Stock", render: p => `<b>${p.current_stock}</b> ${esc(p.unit)} ${badge(p.stock_status)}` },
+      { title: "Stock", render: p => `<b>${p.current_stock}</b> ${esc(p.unit)} ${badge(p.stock_status)}`
+        + (p.pack_unit ? `<br><small class="muted">1 ${esc(p.pack_unit)} = ${p.pack_size} ${esc(p.unit)}</small>` : "") },
       { title: "Min", key: "min_stock_level" },
       { title: "Price", render: p => money(p.price) },
       { title: "", render: p => `<div class="actions">
           <button class="btn sm ghost" data-act="hist" data-id="${p.id}">History</button>
           ${auth.isManager() ? `<button class="btn sm" data-act="move" data-id="${p.id}">⇅ Move</button>
-             <button class="btn sm ghost" data-act="edit" data-id="${p.id}">Edit</button>` :
+             <button class="btn sm ghost" data-act="edit" data-id="${p.id}">Edit</button>
+             <button class="btn sm ghost" data-act="unit" data-id="${p.id}">Change unit</button>` :
              `<button class="btn sm" data-act="req" data-id="${p.id}">Request</button>`}
           ${auth.isAdmin() ? `<button class="btn sm danger" data-act="del" data-id="${p.id}">Delete</button>` : ""}</div>` },
     ], data.items, "No products found");
@@ -61,19 +66,35 @@ export default async function products(view) {
 
   const act = async (what, p) => {
     if (what === "edit") {
-      formModal(`Edit ${p.name}`, fields.filter(f => f.name !== "sku"), async v => {
+      // with stock on hand the unit is changed through "Change unit" (converts the stock)
+      const editFields = fields.filter(f => f.name !== "sku").map(f => f.name === "unit" && p.current_stock > 0
+        ? { ...f, options: [{ value: p.unit, label: UNIT_NAMES[p.unit] || p.unit }], hint: "Use “Change unit” to convert existing stock" } : f);
+      formModal(`Edit ${p.name}`, editFields, async v => {
         await api(`/products/${p.id}`, { method: "PUT", body: { ...v, is_active: true } }); toast("Product updated"); load();
       }, p);
     }
+    if (what === "unit") {
+      formModal(`Change unit — ${p.name}`, [
+        { name: "unit", label: `New unit (now ${p.unit})`, type: "select", required: true,
+          options: UNITS.filter(u => u !== p.unit).map(u => ({ value: u, label: UNIT_NAMES[u] })) },
+        { name: "old_units", label: `How many ${p.unit}…`, type: "number", required: true, default: 1, min: 1 },
+        { name: "new_units", label: "…make how many of the new unit", type: "number", required: true, default: 1, min: 1 },
+        { name: "reason", label: "Reason", full: true },
+      ], async v => {
+        const r = await api(`/products/${p.id}/unit`, { method: "POST", body: v });
+        toast(`Unit changed: ${p.current_stock} ${p.unit} → ${r.current_stock} ${r.unit} (logged in Movements)`, "success", 6000); load();
+      }, {}, "Convert", { intro: `Example: 10 pcs make 1 box → enter 10 and 1. Stock (${p.current_stock} ${esc(p.unit)}), levels and price are recalculated; stock must become a whole number.` });
+    }
     if (what === "move") {
-      formModal(`Stock movement — ${p.name} (now ${p.current_stock})`, [
+      formModal(`Stock movement — ${p.name} (now ${p.current_stock} ${p.unit})`, [
         { name: "movement_type", label: "Type", type: "select", required: true, options: [
           { value: "in", label: "IN — received" }, { value: "out", label: "OUT — issued" }, { value: "adjustment", label: "ADJUSTMENT — set exact count" }] },
         { name: "quantity", label: "Quantity", type: "number", required: true, min: 0 },
+        { name: "unit", label: "Unit", type: "select", required: true, options: unitChoices(p) },
         { name: "reason", label: "Reason / comment", hint: "Required for adjustment" },
       ], async v => {
         const m = await api("/movements", { method: "POST", body: { ...v, product_id: p.id } });
-        toast(`Stock ${m.previous_stock} → ${m.new_stock}`); load();
+        toast(`Stock ${m.previous_stock} → ${m.new_stock} ${p.unit}`); load();
         setTimeout(() => window.dispatchEvent(new Event("app:refresh-bell")), 800);
       }, {}, "Register");
     }

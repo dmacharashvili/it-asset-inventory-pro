@@ -44,7 +44,7 @@ export default async function movements(view) {
       { title: "By", render: m => esc(m.performed_by_name || "") },
       ...(mgr ? [{ title: "", render: m => `<div class="actions">
         <button class="btn sm ghost" data-act="edit" data-id="${m.id}">Edit</button>
-        ${m.kind === "stock" && !m.reverses_id ? `<button class="btn sm danger" data-act="rev" data-id="${m.id}">Reverse</button>` : ""}</div>` }] : []),
+        ${m.kind === "stock" && !m.reverses_id && !(m.reason || "").startsWith("Unit changed") ? `<button class="btn sm danger" data-act="rev" data-id="${m.id}">Reverse</button>` : ""}</div>` }] : []),
     ], data.items, "No movements");
     box.appendChild(pager(data, p => { state.page = p; load(); }));
     box.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, data.items.find(x => x.id === Number(b.dataset.id))));
@@ -78,6 +78,8 @@ export default async function movements(view) {
         { name: "movement_type", label: "Type", type: "select", required: true, options: [
           { value: "in", label: "IN — received" }, { value: "out", label: "OUT — issued" }, { value: "adjustment", label: "ADJUSTMENT — set exact count" }] },
         { name: "quantity", label: "Quantity", type: "number", required: true, min: 0 },
+        { name: "unit", label: "Unit", type: "select", hint: "Stock unit, or the product's pack (e.g. box)",
+          options: [...new Set(products.flatMap(p => [p.unit, p.pack_unit].filter(Boolean)))].map(u => ({ value: u, label: u })) },
         { name: "reason", label: "Reason", hint: "Required for adjustment", full: true },
       ], async b => { const r = await api("/movements", { method: "POST", body: b }); toast(`Stock ${r.previous_stock} → ${r.new_stock}`); load(); }, {}, "Register");
       else formModal("Asset movement", [

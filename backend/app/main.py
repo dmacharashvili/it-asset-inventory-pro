@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown")
 
 
-app = FastAPI(title=settings.APP_NAME, version="1.1.0", lifespan=lifespan,
+app = FastAPI(title=settings.APP_NAME, version="1.2.0", lifespan=lifespan,
               docs_url="/docs", redoc_url="/redoc", openapi_url=f"{API}/openapi.json")
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=False,

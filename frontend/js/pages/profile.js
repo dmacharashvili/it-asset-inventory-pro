@@ -24,7 +24,7 @@ export default async function profile(view) {
       <li><span class="muted">Automatic sign-out</span><span>after ${cfg.idle_timeout_minutes} min inactivity</span></li>
       <li><span class="muted">Password policy</span><span>${esc(cfg.password_policy)}</span></li>
       <li><span class="muted">Wrong passwords</span><span>account locks for a short time after 5 attempts</span></li></ul>
-      <p style="margin-top:12px"><b>vlab InventoryPro</b> v1.1 — IT asset &amp; stock control.<br>
+      <p style="margin-top:12px"><b>vlab InventoryPro</b> v1.2 — IT asset &amp; stock control.<br>
       <span class="muted">vlab.ge · Virtual IT Laboratory · API docs: <a href="/docs" target="_blank">/docs</a></span></p></div></div>`;
   view.querySelector("#out").onclick = () => auth.logout("You were signed out on all devices.");
   view.querySelector("#pw")?.addEventListener("click", () => formModal("Change password", [

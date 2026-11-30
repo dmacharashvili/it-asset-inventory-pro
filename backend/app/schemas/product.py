@@ -24,18 +24,43 @@ class CategoryOut(ORMModel):
 
 
 # ---------- Product ----------
+Unit = Literal["pcs", "box", "pack", "set", "pair", "kit", "roll", "ream", "m"]
+
+
+class UnitChange(BaseModel):
+    """Change the stock unit with a conversion: `old_units` of the old unit = `new_units` of the new unit.
+
+    Example pcs -> box with 10 pcs in a box: old_units=10, new_units=1 (stock 40 pcs -> 4 box).
+    """
+
+    unit: Unit
+    old_units: int = Field(default=1, ge=1)
+    new_units: int = Field(default=1, ge=1)
+    reason: str | None = Field(default=None, max_length=200)
+
 class ProductBase(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     category_id: int
     supplier_id: int | None = None
     location_id: int | None = None
-    unit: Literal["pcs", "box", "pack", "set", "roll", "ream", "m"] = "pcs"
+    unit: Unit = "pcs"
+    pack_unit: Unit | None = None
+    pack_size: int | None = Field(default=None, ge=2, le=100000)
     reorder_level: int = Field(default=10, ge=0)
     min_stock_level: int = Field(default=5, ge=0)
     price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     expiry_date: date | None = None
     warning_days: int = Field(default=30, ge=0)
+
+    @model_validator(mode="after")
+    def _pack(self):
+        """Pack is optional, but needs both fields and a different unit (e.g. 1 box = 10 pcs)."""
+        if (self.pack_unit is None) != (self.pack_size is None):
+            raise ValueError("pack_unit and pack_size go together")
+        if self.pack_unit and self.pack_unit == self.unit:
+            raise ValueError("pack_unit must differ from unit")
+        return self
 
 
 class ProductCreate(ProductBase):
@@ -58,6 +83,8 @@ class ProductOut(ORMModel):
     supplier_id: int | None
     location_id: int | None
     unit: str
+    pack_unit: str | None
+    pack_size: int | None
     current_stock: int
     reorder_level: int
     min_stock_level: int
@@ -86,6 +113,7 @@ class MovementCreate(BaseModel):
     product_id: int
     movement_type: Literal["in", "out", "adjustment"]
     quantity: int = Field(ge=0)
+    unit: str | None = Field(default=None, description="product unit (default) or its pack unit, e.g. box")
     reason: str | None = Field(default=None, max_length=255)
     request_id: int | None = None
 

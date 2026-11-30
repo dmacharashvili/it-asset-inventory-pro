@@ -8,7 +8,7 @@ from app.database import Base, TimestampMixin
 
 MOVEMENT_TYPES = ("in", "out", "adjustment")
 ASSET_MOVEMENT_TYPES = ("created", "assign", "return", "transfer", "status")
-UNITS = ("pcs", "box", "pack", "set", "roll", "ream", "m")  # whole-number units
+UNITS = ("pcs", "box", "pack", "set", "pair", "kit", "roll", "ream", "m")  # whole-number units
 
 
 class Category(Base, TimestampMixin):
@@ -32,6 +32,8 @@ class Product(Base, TimestampMixin):
     supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"))
     location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
     unit: Mapped[str] = mapped_column(String(20), default="pcs")
+    pack_unit: Mapped[str | None] = mapped_column(String(20))   # e.g. "box"  (optional)
+    pack_size: Mapped[int | None] = mapped_column(Integer)      # e.g. 10 -> 1 box = 10 pcs
     current_stock: Mapped[int] = mapped_column(Integer, default=0)
     reorder_level: Mapped[int] = mapped_column(Integer, default=10)  # early warning
     min_stock_level: Mapped[int] = mapped_column(Integer, default=5)  # critical

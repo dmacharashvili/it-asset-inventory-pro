@@ -1,6 +1,6 @@
 # vlab InventoryPro — IT Asset & Stock Control
 
-**vlab.ge · Virtual IT Laboratory** — exam project 2 · version **1.1**
+**vlab.ge · Virtual IT Laboratory** — exam project 2 · version **1.2**
 
 | Folder | What |
 | --- | --- |
@@ -15,7 +15,10 @@
 - Stock items with `in` / `out` / `adjustment` movements in one DB transaction (row lock); units: pcs, box, pack, set, roll, ream, m
 - Two thresholds: **reorder level** (warning) and **minimum level** (critical); low-stock alerts via `BackgroundTasks`
 - Supplier **auto-reorder toggle**: ON → purchase order sent automatically; OFF → only stock managers notified
+- Units from a fixed list (pcs, box, pack, set, pair, kit, roll, ream, m); optional **pack** (1 box = 10 pcs) so movements can be entered in packs and are converted to stock units
+- **Change unit** with a conversion (10 pcs = 1 box): stock, levels and price are recalculated and the change is logged as a movement
 - IT assets as individual **units** (tag, serial, owner, location, warranty, depreciation); register many units at once with automatic tags (`LAP-0013`, `LAP-0014` …)
+- **Owner switching**: Change owner straight from one person to another (or back to stock), owner field in Edit, and **Hand over all assets** of a person in one step
 - **Summary** tab: units per model — total / in stock / assigned / in repair / retired
 
 **Movement log (v1.1)**
@@ -84,7 +87,7 @@ Logs: `backend/logs/inventorypro.log`. Each response has an `X-Request-ID` heade
 
 ```powershell
 cd backend
-pytest -v        # 62 tests: stock, assets, movements, security, CSV import, LDAP (mock server)
+pytest -v        # 70 tests: stock, assets, movements, security, CSV import, LDAP (mock server)
 ```
 
 ## Deploy to Ubuntu Server with Docker
@@ -124,7 +127,7 @@ backend/app/
   schemas/           Pydantic request / response models
   services/          movements, notifications, expiry, audit, ldap_service, user_import_service
   routers/           auth, users, products, movements, assets, requests, suppliers, locations, admin
-backend/alembic/     migrations (0001 initial, 0002 v1.1)
+backend/alembic/     migrations (0001 initial, 0002 v1.1, 0003 v1.2 pack units)
 backend/scripts/     create_admin.py, seed_demo.py
 backend/tests/       pytest
 backend/Dockerfile   API image · docker-entrypoint.sh (wait for DB, migrate, start)

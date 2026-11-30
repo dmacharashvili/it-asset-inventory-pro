@@ -139,6 +139,8 @@ def main() -> None:
                                    supplier_id=suppliers[sup].id, location_id=locs["IT Storage"].id,
                                    current_stock=stock, reorder_level=reorder, min_stock_level=minimum,
                                    price=price, unit=unit)
+            if sku == "CAB-USBC-1M" and not p.pack_unit:   # cables arrive in boxes of 10
+                p.pack_unit, p.pack_size = "box", 10
             if new:
                 db.add(StockMovement(product_id=p.id, movement_type="in", quantity=stock, previous_stock=0,
                                      new_stock=stock, reason="Initial stock", performed_by=admin.id))

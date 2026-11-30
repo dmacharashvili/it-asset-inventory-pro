@@ -16,9 +16,9 @@ from app.database import get_db
 from app.debug import debug_print
 from app.models import Category, Product, StockMovement, User
 from app.schemas.common import Page
-from app.schemas.product import MovementCreate, MovementOut, ProductCreate, ProductOut, ProductUpdate
+from app.schemas.product import MovementCreate, MovementOut, ProductCreate, ProductOut, ProductUpdate, UnitChange
 from app.services.audit_service import log_action
-from app.services.movement_service import create_movement
+from app.services.movement_service import change_unit, create_movement
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -130,12 +130,29 @@ def create_product(data: ProductCreate, background_tasks: BackgroundTasks, db: S
 @router.put("/{product_id}", response_model=ProductOut)
 def update_product(product_id: int, data: ProductUpdate, db: Session = Depends(get_db),
                    user: User = Depends(require_manager_or_above)):
-    """Update product fields. current_stock can NOT be changed here (use movements)."""
+    """Update product fields. current_stock can NOT be changed here (use movements).
+
+    Changing the unit while there is stock needs a conversion -> POST /products/{id}/unit.
+    """
     product = _get_or_404(db, product_id)
+    if data.unit != product.unit and product.current_stock > 0:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"Product has {product.current_stock} {product.unit} in stock: "
+                            "use 'Change unit' so the stock is converted")
     for k, v in data.model_dump().items():
         setattr(product, k, v)
     log_action(db, user.id, "update", "product", product.id)
     db.commit()
+    db.refresh(product)
+    return product
+
+
+@router.post("/{product_id}/unit", response_model=ProductOut)
+def change_product_unit(product_id: int, data: UnitChange, db: Session = Depends(get_db),
+                        user: User = Depends(require_manager_or_above)):
+    """Change unit with conversion, e.g. 10 pcs = 1 box: stock, levels and price are recalculated and logged."""
+    product = _get_or_404(db, product_id)
+    change_unit(db, product, data.unit, data.old_units, data.new_units, user, data.reason)
     db.refresh(product)
     return product
 

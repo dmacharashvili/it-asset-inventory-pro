@@ -29,6 +29,19 @@ def calculate_new_stock(previous: int, movement_type: str, quantity: int) -> int
     return quantity  # adjustment = set directly
 
 
+def to_base_units(product: Product, quantity: int, unit: str | None, reason: str | None) -> tuple[int, str | None]:
+    """Movements may be entered in packs: 2 box (1 box = 10 pcs) -> 20 pcs. Stock is always kept in product.unit."""
+    if not unit or unit == product.unit:
+        return quantity, reason
+    if product.pack_unit and unit == product.pack_unit:
+        base = quantity * product.pack_size
+        note = f"{quantity} {unit} × {product.pack_size} = {base} {product.unit}"
+        debug_print("pack converted", entered=f"{quantity} {unit}", base=f"{base} {product.unit}")
+        return base, f"{reason} ({note})" if reason else note
+    allowed = product.unit + (f" or {product.pack_unit}" if product.pack_unit else "")
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unit '{unit}' not valid for this product (use {allowed})")
+
+
 def crossed_level(previous: int, new: int, product: Product) -> str | None:
     """Return 'critical' / 'low' if stock went DOWN through a level, else None."""
     if previous > product.min_stock_level >= new:
@@ -51,18 +64,19 @@ def create_movement(db: Session, data: MovementCreate, user: User,
         if not product.is_active:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Product is inactive")
 
+        quantity, reason = to_base_units(product, data.quantity, data.unit, data.reason)
         previous = product.current_stock
-        new = calculate_new_stock(previous, data.movement_type, data.quantity)
-        debug_print("stock calculated", type=data.movement_type, qty=data.quantity,
+        new = calculate_new_stock(previous, data.movement_type, quantity)
+        debug_print("stock calculated", type=data.movement_type, qty=quantity, unit=product.unit,
                     previous=previous, new=new)
 
         if new < 0:
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                                f"Insufficient stock: available {previous}, requested {data.quantity}")
+                                f"Insufficient stock: available {previous} {product.unit}, requested {quantity}")
 
         movement = StockMovement(
-            product_id=product.id, movement_type=data.movement_type, quantity=data.quantity,
-            previous_stock=previous, new_stock=new, reason=data.reason,
+            product_id=product.id, movement_type=data.movement_type, quantity=quantity,
+            previous_stock=previous, new_stock=new, reason=reason,
             request_id=data.request_id, performed_by=user.id,
         )
         db.add(movement)
@@ -163,6 +177,8 @@ def reverse_movement(db: Session, movement: StockMovement, user: User, reason: s
     """Correct a wrong stock movement with an opposite one (history stays complete)."""
     if movement.kind != "stock":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Asset movements are corrected by moving the asset again")
+    if (movement.reason or "").startswith("Unit changed"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A unit change is undone with 'Change unit' back to the old unit")
     if movement.reverses_id or db.scalar(select(StockMovement).where(StockMovement.reverses_id == movement.id)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This movement is already a reversal or was reversed")
     if movement.movement_type == "in":
@@ -180,3 +196,51 @@ def reverse_movement(db: Session, movement: StockMovement, user: User, reason: s
     new.reverses_id = movement.id
     db.commit()
     return new
+
+
+# ---------------------------------------------------------------- unit change
+@trace
+def change_unit(db: Session, product: Product, new_unit: str, old_units: int, new_units: int, user: User,
+                reason: str | None = None) -> StockMovement | None:
+    """Switch the stock unit and recalculate everything in one transaction.
+
+    old_units of the old unit = new_units of the new unit (10 pcs = 1 box).
+    Stock must convert to a whole number; levels round, price is per new unit.
+    The stock change is written as an 'adjustment' movement so the ledger stays correct.
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    if new_unit == product.unit:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Product already uses '{new_unit}'")
+    product = db.scalar(select(Product).where(Product.id == product.id).with_for_update())
+    old_unit, previous = product.unit, product.current_stock
+
+    if (previous * new_units) % old_units:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"{previous} {old_unit} cannot be converted to whole {new_unit} "
+                            f"with {old_units} {old_unit} = {new_units} {new_unit}")
+    new = previous * new_units // old_units
+    convert = lambda v: max(0, round(v * new_units / old_units))  # noqa: E731
+
+    product.unit = new_unit
+    product.reorder_level = convert(product.reorder_level)
+    product.min_stock_level = convert(product.min_stock_level)
+    if product.price is not None:
+        product.price = (Decimal(product.price) * old_units / new_units).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    if product.pack_unit == new_unit:  # e.g. was pcs with box pack -> now box: pack no longer needed
+        product.pack_unit, product.pack_size = None, None
+
+    note = f"Unit changed {old_unit} → {new_unit} ({old_units} {old_unit} = {new_units} {new_unit})"
+    movement = None
+    if previous or new:
+        movement = StockMovement(product_id=product.id, movement_type="adjustment", quantity=new,
+                                 previous_stock=previous, new_stock=new,
+                                 reason=f"{note}: {previous} {old_unit} → {new} {new_unit}" + (f". {reason}" if reason else ""),
+                                 performed_by=user.id)
+        db.add(movement)
+    product.current_stock = new
+    log_action(db, user.id, "unit_change", "product", product.id,
+               {"from": old_unit, "to": new_unit, "ratio": f"{old_units}:{new_units}", "stock": f"{previous}->{new}"})
+    db.commit()
+    logger.info("Product %s: %s", product.sku, note)
+    return movement
