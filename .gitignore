@@ -1,0 +1,19 @@
+# secrets
+.env
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# logs
+backend/logs/*
+!backend/logs/.gitkeep
+
+# editors / OS
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,17 @@
+# Optional: local PostgreSQL in Docker (if you don't want to install PostgreSQL on Windows)
+#   docker compose up -d
+services:
+  db:
+    image: postgres:16
+    container_name: inventorypro-db
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+      POSTGRES_DB: inventorypro_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+volumes:
+  pgdata:

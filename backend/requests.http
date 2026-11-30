@@ -1,0 +1,37 @@
+### Live demo with VS Code "REST Client" extension (click "Send Request")
+@api = http://localhost:8000/api/v1
+
+### 1. Login (copy access_token into @token below)
+POST {{api}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username=admin@vlab.ge&password=Admin123!
+
+###
+@token = paste-access-token-here
+
+### 2. Who am I
+GET {{api}}/auth/me
+Authorization: Bearer {{token}}
+
+### 3. Low stock list
+GET {{api}}/products/low-stock
+Authorization: Bearer {{token}}
+
+### 4. OUT movement (watch the terminal: debug prints + low stock alert)
+POST {{api}}/movements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "product_id": 3, "movement_type": "out", "quantity": 8, "reason": "Demo" }
+
+### 5. Out below zero -> 400
+POST {{api}}/movements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "product_id": 1, "movement_type": "out", "quantity": 9999 }
+
+### 6. Stats
+GET {{api}}/admin/stats
+Authorization: Bearer {{token}}

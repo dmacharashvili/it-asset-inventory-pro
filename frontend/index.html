@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vlab · InventoryPro — Sign in</title>
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-brand">
+      <img src="img/logo.svg" alt="vlab logo" class="login-logo">
+      <h1>vlab</h1>
+      <p class="tagline">Virtual IT Laboratory</p>
+      <p class="product">InventoryPro — IT asset &amp; stock control</p>
+      <ul class="features">
+        <li>Track stock, assets and locations</li>
+        <li>Low-stock and expiry alerts</li>
+        <li>Requests, approvals and suppliers</li>
+      </ul>
+    </section>
+
+    <section class="login-card">
+      <h2>Sign in</h2>
+      <p class="muted">Use your vlab.ge account</p>
+      <form id="loginForm" novalidate>
+        <label class="field"><span>Email</span>
+          <input type="email" name="email" autocomplete="username" required placeholder="name@vlab.ge"></label>
+        <label class="field"><span>Password</span>
+          <div class="pw-wrap">
+            <input type="password" name="password" autocomplete="current-password" required placeholder="••••••••">
+            <button type="button" class="pw-toggle" aria-label="Show password">👁</button>
+          </div></label>
+        <div id="loginError" class="form-error" role="alert"></div>
+        <button class="btn primary block" type="submit">Sign in</button>
+      </form>
+      <p class="muted small center">No account? <a href="#" id="showRegister">Register</a></p>
+
+      <form id="registerForm" class="hidden" novalidate>
+        <label class="field"><span>Full name</span><input name="full_name" required></label>
+        <label class="field"><span>Email</span><input type="email" name="email" required></label>
+        <label class="field"><span>Password (min 8)</span><input type="password" name="password" minlength="8" required></label>
+        <button class="btn primary block" type="submit">Create account</button>
+        <p class="muted small center"><a href="#" id="showLogin">Back to sign in</a></p>
+      </form>
+      <footer class="muted small center">© vlab.ge · InventoryPro v1.0</footer>
+    </section>
+  </main>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

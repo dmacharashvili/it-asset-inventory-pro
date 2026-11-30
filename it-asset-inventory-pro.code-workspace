@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "name": "it-asset-inventory-pro", "path": "." },
+    { "name": "backend", "path": "backend" },
+    { "name": "frontend", "path": "frontend" }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "backend/.venv/Scripts/python.exe"
+  }
+}

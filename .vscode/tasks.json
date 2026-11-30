@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Setup: venv + requirements (Windows)",
+      "type": "shell",
+      "command": "python -m venv .venv; .venv\\Scripts\\pip install -r requirements.txt; if (!(Test-Path .env)) { Copy-Item .env.example .env }",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "DB: migrate + admin + demo data",
+      "type": "shell",
+      "command": "alembic upgrade head; python -m scripts.seed_demo",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run backend (debug print ON)",
+      "type": "shell",
+      "command": "$env:DEBUG_PRINT='true'; uvicorn app.main:app --reload",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run tests",
+      "type": "shell",
+      "command": "pytest -v",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

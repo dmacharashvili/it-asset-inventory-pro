@@ -1,0 +1,40 @@
+// Login / register page logic.
+import { api, auth } from "./api.js";
+import { $, toast } from "./ui.js";
+
+if (auth.token) location.href = "app.html";
+
+const loginForm = $("#loginForm");
+const registerForm = $("#registerForm");
+const err = $("#loginError");
+
+$(".pw-toggle").onclick = () => {
+  const i = loginForm.password;
+  i.type = i.type === "password" ? "text" : "password";
+};
+$("#showRegister").onclick = e => { e.preventDefault(); loginForm.classList.add("hidden"); registerForm.classList.remove("hidden"); };
+$("#showLogin").onclick = e => { e.preventDefault(); registerForm.classList.add("hidden"); loginForm.classList.remove("hidden"); };
+
+loginForm.onsubmit = async e => {
+  e.preventDefault();
+  err.textContent = "";
+  const btn = loginForm.querySelector("button[type=submit]");
+  btn.disabled = true; btn.textContent = "Signing in…";
+  try {
+    const data = await api("/auth/login", { method: "POST", form: { username: loginForm.email.value, password: loginForm.password.value } });
+    auth.save(data);
+    location.href = "app.html";
+  } catch (ex) {
+    err.textContent = ex.message;
+  } finally { btn.disabled = false; btn.textContent = "Sign in"; }
+};
+
+registerForm.onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api("/auth/register", { method: "POST", body: Object.fromEntries(new FormData(registerForm)) });
+    toast("Account created — please sign in");
+    loginForm.email.value = registerForm.email.value;
+    $("#showLogin").click();
+  } catch (ex) { toast(ex.message, "error"); }
+};

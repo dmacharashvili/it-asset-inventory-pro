@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vlab · InventoryPro</title>
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/dashboard"><img src="img/logo.svg" alt=""><span><b>vlab</b><small>InventoryPro</small></span></a>
+      <nav id="nav" aria-label="Main"></nav>
+      <div class="sidebar-foot"><button class="btn ghost block" id="logoutBtn">⎋ Sign out</button></div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+        <h1 id="pageTitle">Dashboard</h1>
+        <div class="top-actions">
+          <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode">🌓</button>
+          <div class="bell-wrap">
+            <button class="icon-btn" id="bellBtn" aria-label="Notifications">🔔<span id="bellCount" class="bell-count hidden"></span></button>
+            <div id="bellPanel" class="bell-panel hidden"></div>
+          </div>
+          <a href="#/profile" class="user-chip" id="userChip"></a>
+        </div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <nav class="bottom-nav" id="bottomNav" aria-label="Mobile"></nav>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
