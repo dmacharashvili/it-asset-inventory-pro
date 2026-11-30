@@ -1,8 +1,10 @@
 """Password hashing, JWT tokens and role-based dependencies."""
 from datetime import datetime, timedelta, timezone
 
+import secrets
+
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
@@ -25,7 +27,9 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    """Check a plain password against its hash."""
+    """Check a plain password against its hash ("!..." = no local password, e.g. LDAP user)."""
+    if not hashed or hashed.startswith("!"):
+        return False
     return pwd_context.verify(plain, hashed)
 
 
@@ -36,7 +40,11 @@ def create_token(user: User, token_type: str = "access") -> str:
         expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     else:
         expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    payload = {"sub": str(user.id), "role": user.role, "type": token_type, "exp": expire}
+    payload = {
+        "sub": str(user.id), "role": user.role, "type": token_type, "exp": expire,
+        "ver": user.token_version or 0,          # must match user.token_version, else token is revoked
+        "jti": secrets.token_hex(8),             # unique token id
+    }
     debug_print("token created", user_id=user.id, role=user.role, type=token_type)
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
@@ -60,13 +68,22 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.get(User, int(payload["sub"]))
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found")
+    if payload.get("ver", 0) != (user.token_version or 0):
+        debug_print("revoked token rejected", user=user.email)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please sign in again")
     return user
 
 
-def get_current_active_user(user: User = Depends(get_current_user)) -> User:
-    """Reject blocked users."""
+# while a password change is required, only these paths are allowed
+PASSWORD_CHANGE_PATHS = ("/api/v1/auth/me", "/api/v1/auth/me/password", "/api/v1/auth/logout")
+
+
+def get_current_active_user(request: Request, user: User = Depends(get_current_user)) -> User:
+    """Reject blocked users and force first-login password change."""
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "User is blocked")
+    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password change required")
     return user
 
 

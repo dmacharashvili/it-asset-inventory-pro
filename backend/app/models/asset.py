@@ -34,17 +34,3 @@ class Asset(Base, TimestampMixin):
     category: Mapped["Category"] = relationship()  # noqa: F821
     owner: Mapped["User | None"] = relationship()  # noqa: F821
     location: Mapped["Location | None"] = relationship()  # noqa: F821
-
-
-class AssetHistory(Base, TimestampMixin):
-    __tablename__ = "asset_history"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
-    action: Mapped[str] = mapped_column(String(30))  # created/assigned/returned/moved/repair/retired/updated
-    from_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    to_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    from_location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
-    to_location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
-    note: Mapped[str | None] = mapped_column(String(255))
-    performed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

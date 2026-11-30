@@ -1,17 +1,43 @@
-# Optional: local PostgreSQL in Docker (if you don't want to install PostgreSQL on Windows)
-#   docker compose up -d
+# vlab InventoryPro - production on Ubuntu (Docker for the app, PostgreSQL installed on the host)
+#
+#   api  : FastAPI in Docker, code bind-mounted -> `git pull` is live immediately (auto-reload)
+#   web  : Nginx in Docker, serves ./frontend (bind-mounted, live) and proxies /api + /docs
+#
+# Both use the host network, so:
+#   - the API reaches PostgreSQL at localhost:5432 (DATABASE_URL in backend/.env stays the same)
+#   - website on port 80, API also directly on port 8000
+#
+# Start / update:  docker compose up -d --build        Logs:  docker compose logs -f api
 services:
-  db:
-    image: postgres:16
-    container_name: inventorypro-db
+  api:
+    build: ./backend
+    image: inventorypro-api:latest
+    container_name: inventorypro-api
+    network_mode: host
+    env_file: ./backend/.env
     environment:
-      POSTGRES_USER: inventory
-      POSTGRES_PASSWORD: inventory
-      POSTGRES_DB: inventorypro_db
-    ports:
-      - "5432:5432"
+      SERVE_FRONTEND: "false"
+      APP_RELOAD: ${APP_RELOAD:-true}
+      API_HOST: ${API_HOST:-0.0.0.0}
+      API_PORT: "8000"
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./deploy/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
-volumes:
-  pgdata:
+      - ./backend:/app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: inventorypro-web
+    network_mode: host
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./deploy/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    restart: unless-stopped

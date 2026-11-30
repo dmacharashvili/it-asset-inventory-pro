@@ -8,9 +8,14 @@ const loginForm = $("#loginForm");
 const registerForm = $("#registerForm");
 const err = $("#loginError");
 
-// Hide "Register" when the server has self-registration switched off
+// Message from a previous session (timeout, sign-out)
+const msg = sessionStorage.getItem("login_message");
+if (msg) { err.textContent = msg; sessionStorage.removeItem("login_message"); }
+
+// Hide "Register" when self-registration is off; show the password policy
 api("/auth/settings").then(s => {
   if (!s.allow_self_register) $("#showRegister").parentElement.classList.add("hidden");
+  const hint = $("#pwPolicy"); if (hint) hint.textContent = s.password_policy;
 }).catch(() => {});
 
 $(".pw-toggle").onclick = () => {

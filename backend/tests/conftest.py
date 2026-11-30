@@ -21,8 +21,18 @@ from app.routers import auth as auth_router  # noqa: E402
 PASSWORD = "Test1234!"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def clean_schema():
+    """Start from an empty schema once per test run (removes tables of older versions)."""
+    from sqlalchemy import text
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    yield
+
+
 @pytest.fixture(autouse=True)
-def fresh_db():
+def fresh_db(clean_schema):
     """Drop and create all tables before each test."""
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

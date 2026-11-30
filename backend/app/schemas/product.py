@@ -30,7 +30,7 @@ class ProductBase(BaseModel):
     category_id: int
     supplier_id: int | None = None
     location_id: int | None = None
-    unit: str = Field(default="pcs", max_length=20)
+    unit: Literal["pcs", "box", "pack", "set", "roll", "ream", "m"] = "pcs"
     reorder_level: int = Field(default=10, ge=0)
     min_stock_level: int = Field(default=5, ge=0)
     price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
@@ -101,12 +101,38 @@ class MovementCreate(BaseModel):
 
 class MovementOut(ORMModel):
     id: int
-    product_id: int
+    kind: str                      # stock | asset
+    product_id: int | None
+    asset_id: int | None
+    item_label: str
     movement_type: str
     quantity: int
-    previous_stock: int
-    new_stock: int
+    previous_stock: int | None
+    new_stock: int | None
+    from_user_id: int | None
+    to_user_id: int | None
+    from_user_name: str | None
+    to_user_name: str | None
+    from_location_id: int | None
+    to_location_id: int | None
+    from_location_name: str | None
+    to_location_name: str | None
+    from_status: str | None
+    to_status: str | None
     reason: str | None
     request_id: int | None
+    reverses_id: int | None
     performed_by: int
+    performed_by_name: str | None
     created_at: datetime
+    edited_at: datetime | None
+
+
+class MovementEdit(BaseModel):
+    """Only the comment can be edited; quantities are corrected with a reversal."""
+
+    reason: str = Field(min_length=1, max_length=255)
+
+
+class ReverseIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=255)

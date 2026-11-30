@@ -1,12 +1,12 @@
 """Requests (one entity for all request forms) and approvals (multi-stage ready)."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base, TimestampMixin
 
-REQUEST_TYPES = ("new_asset", "repair", "change", "custom", "stock")
+REQUEST_TYPES = ("new_asset", "repair", "change", "custom", "stock", "purchase")
 REQUEST_STATUSES = ("pending", "approved", "rejected", "fulfilled", "cancelled")
 
 
@@ -24,6 +24,11 @@ class Request(Base, TimestampMixin):
     asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id"))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     description: Mapped[str] = mapped_column(Text)
+    # purchase request (buy new equipment)
+    title: Mapped[str | None] = mapped_column(String(200))
+    estimated_cost: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    vendor: Mapped[str | None] = mapped_column(String(200))
+    link: Mapped[str | None] = mapped_column(String(500))
 
     requester: Mapped["User"] = relationship(foreign_keys=[requested_by])  # noqa: F821
     beneficiary: Mapped["User | None"] = relationship(foreign_keys=[requested_for])  # noqa: F821

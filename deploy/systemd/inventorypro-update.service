@@ -1,0 +1,9 @@
+[Unit]
+Description=vlab InventoryPro - pull from GitHub and apply updates
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=__APP_DIR__
+ExecStart=/usr/local/bin/inventorypro-update

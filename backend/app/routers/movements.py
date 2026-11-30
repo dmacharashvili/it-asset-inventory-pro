@@ -6,20 +6,23 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.pagination import paginate
-from app.core.security import get_current_active_user, is_manager, require_staff_or_above
+from app.core.security import get_current_active_user, is_manager, require_manager_or_above, require_staff_or_above
 from app.database import get_db
 from app.debug import debug_print
 from app.models import Request, StockMovement, User
 from app.schemas.common import Page
-from app.schemas.product import MovementCreate, MovementOut
-from app.services.movement_service import create_movement
+from app.schemas.product import MovementCreate, MovementEdit, MovementOut, ReverseIn
+from app.services.movement_service import create_movement, edit_movement_reason, reverse_movement
 
 router = APIRouter(prefix="/movements", tags=["Movements"])
 
 
 @router.get("", response_model=Page[MovementOut])
 def list_movements(
+    kind: str | None = Query(None, pattern="^(stock|asset)$"),
     product_id: int | None = None,
+    asset_id: int | None = None,
+    user_id: int | None = None,
     movement_type: str | None = None,
     performed_by: int | None = None,
     date_from: date | None = None,
@@ -27,10 +30,21 @@ def list_movements(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_user),
 ):
-    """Movement history with filters (newest first)."""
+    """Movement history of stock AND assets, with filters (newest first)."""
     q = select(StockMovement)
+    if not is_manager(user):  # staff: all stock movements, but only asset movements that concern them
+        q = q.where(StockMovement.product_id.is_not(None)
+                    | (StockMovement.to_user_id == user.id) | (StockMovement.from_user_id == user.id))
+    if kind == "stock":
+        q = q.where(StockMovement.product_id.is_not(None))
+    elif kind == "asset":
+        q = q.where(StockMovement.asset_id.is_not(None))
+    if asset_id:
+        q = q.where(StockMovement.asset_id == asset_id)
+    if user_id:  # anything that went to / came from this person
+        q = q.where((StockMovement.to_user_id == user_id) | (StockMovement.from_user_id == user_id))
     if product_id:
         q = q.where(StockMovement.product_id == product_id)
     if movement_type:
@@ -80,3 +94,23 @@ def register_movement(data: MovementCreate, background_tasks: BackgroundTasks, d
         req.status = "fulfilled"
         db.commit()
     return movement
+
+
+@router.patch("/{movement_id}", response_model=MovementOut)
+def edit_movement(movement_id: int, data: MovementEdit, db: Session = Depends(get_db),
+                  user: User = Depends(require_manager_or_above)):
+    """Edit the comment of a movement. Quantities never change: use /reverse to correct them."""
+    m = db.get(StockMovement, movement_id)
+    if not m:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Movement not found")
+    return edit_movement_reason(db, m, data.reason, user)
+
+
+@router.post("/{movement_id}/reverse", response_model=MovementOut, status_code=201)
+def reverse(movement_id: int, data: ReverseIn, background_tasks: BackgroundTasks, db: Session = Depends(get_db),
+            user: User = Depends(require_manager_or_above)):
+    """Undo a wrong stock movement by creating the opposite one."""
+    m = db.get(StockMovement, movement_id)
+    if not m:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Movement not found")
+    return reverse_movement(db, m, user, data.reason, background_tasks)

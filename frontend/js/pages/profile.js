@@ -1,23 +1,37 @@
-// Profile: my info, change password, theme, sign out.
+// Profile: my info, change password (policy enforced), sign out everywhere.
 import { api, auth } from "../api.js";
-import { badge, esc, formModal, toast } from "../ui.js";
+import { badge, esc, fmtDateTime, formModal, pill, toast } from "../ui.js";
 
 export default async function profile(view) {
-  const u = await api("/auth/me");
+  const [u, cfg, deps, locs] = await Promise.all([
+    api("/auth/me"), api("/auth/settings"), api("/departments"), api("/locations"),
+  ]);
+  const n = (l, id) => l.find(x => x.id === id)?.name || "—";
+  const local = u.auth_source === "local";
   view.innerHTML = `<div class="grid two-col">
     <div class="card"><h3>My account</h3><ul class="list">
       <li><span class="muted">Name</span><b>${esc(u.full_name)}</b></li>
       <li><span class="muted">Email</span><b>${esc(u.email)}</b></li>
-      <li><span class="muted">Role</span>${badge(u.role)}</li></ul>
+      <li><span class="muted">Role</span>${badge(u.role)}</li>
+      <li><span class="muted">Department</span><span>${esc(n(deps, u.department_id))}</span></li>
+      <li><span class="muted">Location</span><span>${esc(n(locs, u.location_id))}</span></li>
+      <li><span class="muted">Sign-in</span>${pill(local ? "local account" : "LDAP directory", local ? "gray" : "purple")}</li>
+      <li><span class="muted">Last sign-in</span><span>${u.last_login_at ? fmtDateTime(u.last_login_at) : "—"}</span></li></ul>
       <div class="toolbar" style="margin-top:12px">
-        <button class="btn" id="pw">Change password</button>
-        <button class="btn danger" id="out">Sign out</button></div></div>
-    <div class="card"><h3>About</h3><p><b>vlab InventoryPro</b> v1.0 — IT asset &amp; stock control.<br>
-      <span class="muted">vlab.ge · Virtual IT Laboratory</span></p>
-      <p class="muted small">API documentation: <a href="/docs" target="_blank">/docs</a></p></div></div>`;
-  view.querySelector("#out").onclick = () => auth.logout();
-  view.querySelector("#pw").onclick = () => formModal("Change password", [
+        ${local ? `<button class="btn" id="pw">Change password</button>` : `<span class="muted small">Change your password in the company directory.</span>`}
+        <button class="btn danger" id="out">Sign out on all devices</button></div></div>
+    <div class="card"><h3>Session security</h3><ul class="list">
+      <li><span class="muted">Automatic sign-out</span><span>after ${cfg.idle_timeout_minutes} min inactivity</span></li>
+      <li><span class="muted">Password policy</span><span>${esc(cfg.password_policy)}</span></li>
+      <li><span class="muted">Wrong passwords</span><span>account locks for a short time after 5 attempts</span></li></ul>
+      <p style="margin-top:12px"><b>vlab InventoryPro</b> v1.1 — IT asset &amp; stock control.<br>
+      <span class="muted">vlab.ge · Virtual IT Laboratory · API docs: <a href="/docs" target="_blank">/docs</a></span></p></div></div>`;
+  view.querySelector("#out").onclick = () => auth.logout("You were signed out on all devices.");
+  view.querySelector("#pw")?.addEventListener("click", () => formModal("Change password", [
     { name: "old_password", label: "Current password", type: "password", required: true },
-    { name: "new_password", label: "New password (min 8)", type: "password", required: true },
-  ], async v => { await api("/auth/me/password", { method: "PATCH", body: v }); toast("Password changed"); });
+    { name: "new_password", label: "New password", type: "password", required: true, hint: cfg.password_policy },
+  ], async v => {
+    auth.save(await api("/auth/me/password", { method: "PATCH", body: v }));  // other devices are signed out
+    toast("Password changed — other sessions were signed out");
+  }));
 }

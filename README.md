@@ -1,30 +1,40 @@
 # vlab InventoryPro — IT Asset & Stock Control
 
-**vlab.ge · Virtual IT Laboratory** — exam project 2.
+**vlab.ge · Virtual IT Laboratory** — exam project 2 · version **1.1**
 
 | Folder | What |
 | --- | --- |
-| `backend/` | FastAPI REST API · PostgreSQL · SQLAlchemy 2.0 · Alembic · Pydantic v2 · JWT · pytest |
+| `backend/` | FastAPI REST API · PostgreSQL · SQLAlchemy 2.0 · Alembic · Pydantic v2 · JWT · LDAP (ldap3) · pytest |
 | `frontend/` | Responsive web UI (HTML + CSS + vanilla JS, no build step) for PC, tablet and phone |
-| `deploy/` | Ubuntu server setup, deploy script, Nginx + systemd config |
+| `deploy/` | Ubuntu setup (Docker), auto-update from GitHub, Nginx config |
+| `docker-compose.yml` | API + Nginx containers (PostgreSQL runs on the host) |
 
 ## Features
 
-- Stock items (consumables) with `in` / `out` / `adjustment` movements in one DB transaction (row lock)
-- Two thresholds: **reorder level** (warning) and **minimum level** (critical)
-- Low-stock alerts via FastAPI `BackgroundTasks` (terminal print + log file + in-app bell)
-- Supplier **auto-reorder toggle**: ON → purchase order sent to supplier automatically; OFF → only stock managers notified
-- IT assets with serial no., owner, location, warranty, expiry, depreciation and history
-- Locations tree (site → building → floor → room) with lat/lng for a future map, departments
-- Requests (stock / new asset / custom / repair / change) with approval (multi-stage ready)
-- Purchase orders: replenishment form → send to supplier → receive (auto `in` movement)
-- Expiry / warranty / contract warnings with configurable warning days (daily check)
-- Roles: **Staff** (Asset Owner) · **Manager** (Stock Admin) · **Admin** (Global Administrator)
-- Logging with request IDs, switchable debug prints, audit log
+**Stock and assets**
+- Stock items with `in` / `out` / `adjustment` movements in one DB transaction (row lock); units: pcs, box, pack, set, roll, ream, m
+- Two thresholds: **reorder level** (warning) and **minimum level** (critical); low-stock alerts via `BackgroundTasks`
+- Supplier **auto-reorder toggle**: ON → purchase order sent automatically; OFF → only stock managers notified
+- IT assets as individual **units** (tag, serial, owner, location, warranty, depreciation); register many units at once with automatic tags (`LAP-0013`, `LAP-0014` …)
+- **Summary** tab: units per model — total / in stock / assigned / in repair / retired
 
-## Run locally (Windows, VS Code / Cursor)
+**Movement log (v1.1)**
+- One log for stock and assets. Asset assign, return, location transfer and status change are logged **automatically**
+- Managers add movements, edit the comment (old value kept in audit log) and **reverse** a wrong stock movement
 
-Requirements: Python 3.12+, PostgreSQL 16 (installed, or `docker compose up -d`), Git.
+**Requests**
+- Stock, new asset, custom asset, repair / change and **purchase requests** (what, quantity, estimated cost, vendor, link, justification)
+- Approval workflow (multi-stage ready); fulfilling assigns the unit and logs the movement
+
+**Users and security (v1.1)**
+- Three ways to create users: **manually**, **CSV import** (with preview), **LDAP / Active Directory sync**
+- Password policy: **9+ characters, uppercase, number, symbol**; bcrypt hashing; temporary passwords must be changed at first sign-in
+- Sessions: 15-min access tokens, refresh rotation, **sign out on all devices**, tokens revoked on password / role / status change
+- Account lockout after 5 wrong passwords, idle sign-out after 15 min, security headers, login audit log
+
+## Run locally (Windows, VS Code)
+
+Requirements: Python 3.12+, PostgreSQL 16/17 installed on Windows, Git.
 
 ```powershell
 cd backend
@@ -34,7 +44,7 @@ pip install -r requirements.txt
 copy .env.example .env          # edit DATABASE_URL if needed
 ```
 
-Create the databases (skip if you use docker compose):
+Create the databases once (psql or pgAdmin):
 
 ```sql
 CREATE USER inventory WITH PASSWORD 'inventory';
@@ -43,8 +53,8 @@ CREATE DATABASE inventorypro_test OWNER inventory;
 ```
 
 ```powershell
-alembic upgrade head            # create tables
-python -m scripts.seed_demo     # admin + demo data
+alembic upgrade head            # create / upgrade tables
+python -m scripts.seed_demo     # admin + demo data (safe to run again)
 uvicorn app.main:app --reload   # start
 ```
 
@@ -52,65 +62,72 @@ Open **http://localhost:8000** (web UI) and **http://localhost:8000/docs** (Swag
 
 | Demo user | Password | Role |
 | --- | --- | --- |
-| admin@vlab.ge | Admin123! | Admin |
-| manager@vlab.ge | Demo1234! | Manager |
-| staff@vlab.ge | Demo1234! | Staff |
+| admin@vlab.ge | Admin123! | Admin (Global Administrator) |
+| manager@vlab.ge | Demo1234! | Manager (Stock Admin) — Nino Beridze, IT |
+| staff@vlab.ge | Demo1234! | Staff (Asset Owner) — Giorgi Kapanadze, Finance |
+| mariam.lomidze@vlab.ge, levan.tsiklauri@vlab.ge, ana.gelashvili@vlab.ge, ketevan.abashidze@vlab.ge, sandro.chkheidze@vlab.ge, tamar.japaridze@vlab.ge, irakli.mamaladze@vlab.ge, nika.gogoladze@vlab.ge | Demo1234! | Staff / Manager in HR, Sales, Operations (Batumi) |
 
-In VS Code you can also press **F5** → "Backend: FastAPI (debug print ON)", or run the tasks in *Terminal → Run Task*.
+Demo data: 11 users in 5 departments and 2 sites, 20 asset units (15 assigned, 5 free in IT Storage), 5 stock items, 3 open requests.
 
 ## Debug prints (live demo)
 
-Set `DEBUG_PRINT=true` in `backend/.env` (or use the F5 launch config). Every business step is printed:
+Set `DEBUG_PRINT=true` in `backend/.env` (or use the F5 launch config). Every business step is printed, e.g.:
 
 ```
-[12:04:11] >>> movement_service.create_movement({})
-[12:04:11] movement_service.create_movement -> product locked product_id=3 found=True
 [12:04:11] movement_service.create_movement -> stock calculated type='out' qty=8 previous=12 new=4
-[12:04:11] movement_service.create_movement -> transaction committed movement_id=17
-============================================================
-⚠ Low stock alert!
-...
+[12:04:15] movement_service.log_asset_movement -> asset movement logged tag='LAP-0002' type='assign' user='None->4'
 ```
 
-Logs: `backend/logs/inventorypro.log`. Each response has an `X-Request-ID` header, and the UI shows it on errors so you can find the line in the log.
+Logs: `backend/logs/inventorypro.log`. Each response has an `X-Request-ID` header; the UI shows it on errors.
 
 ## Tests
 
 ```powershell
 cd backend
-pytest -v
+pytest -v        # 62 tests: stock, assets, movements, security, CSV import, LDAP (mock server)
 ```
 
-## Deploy to Ubuntu Server (24.04 LTS)
+## Deploy to Ubuntu Server with Docker
+
+PostgreSQL runs on the host; the API and Nginx run in Docker. Code is bind-mounted, so a `git pull` is live at once.
 
 ```bash
-# on the server, once
-curl -O https://raw.githubusercontent.com/<you>/<repo>/main/deploy/setup_server.sh
-sudo REPO_URL=https://github.com/<you>/<repo>.git bash setup_server.sh
+# fresh server
+curl -O https://raw.githubusercontent.com/dmacharashvili/it-asset-inventory-pro/main/deploy/setup_server.sh
+sudo bash setup_server.sh
 
-# every time you push changes to GitHub
-sudo -u inventorypro bash /opt/inventorypro/deploy/deploy.sh
+# upgrade a v1.0 server (systemd) to v1.1 (Docker) - keeps database and .env
+sudo -u inventorypro git -C /opt/inventorypro pull
+sudo bash /opt/inventorypro/deploy/setup_server.sh
 ```
 
-Workflow: code locally → `git commit` → `git push` → on server `deploy.sh` (git pull + migrations + restart).
+After setup the server checks GitHub **every 2 minutes** and applies new commits by itself
+(`inventorypro-update.timer`). Update immediately: `sudo inventorypro-update`.
+
+| Task | Command (on the server, in /opt/inventorypro) |
+| --- | --- |
+| Status | `docker compose ps` |
+| Live logs | `docker compose logs -f api` |
+| Demo data | `docker compose exec api python -m scripts.seed_demo` |
+| Debug prints on | set `DEBUG_PRINT=true` in `backend/.env`, then `docker compose up -d --force-recreate api` |
+| Auto-update log | `journalctl -u inventorypro-update -n 50` |
+| Stop auto-update | `sudo systemctl disable --now inventorypro-update.timer` |
 
 ## Project structure
 
 ```
 backend/app/
-  main.py            app, middleware (request log), routers, static frontend
-  config.py          settings from .env
-  database.py        engine, session, Base
-  debug.py           debug_print() + @trace
-  logging_config.py  console + rotating file log
-  core/              security (JWT, bcrypt, role dependencies), pagination
+  main.py            app, middleware (request log + security headers), routers
+  config.py          settings from .env (incl. session security + LDAP)
+  core/              security (JWT, token revocation, roles), passwords (policy), pagination
   models/            SQLAlchemy tables
   schemas/           Pydantic request / response models
-  services/          business logic (movements, notifications, expiry, audit)
-  routers/           API endpoints
-backend/alembic/     migrations
+  services/          movements, notifications, expiry, audit, ldap_service, user_import_service
+  routers/           auth, users, products, movements, assets, requests, suppliers, locations, admin
+backend/alembic/     migrations (0001 initial, 0002 v1.1)
 backend/scripts/     create_admin.py, seed_demo.py
 backend/tests/       pytest
+backend/Dockerfile   API image · docker-entrypoint.sh (wait for DB, migrate, start)
 frontend/            index.html (login), app.html, css/, js/, img/logo.svg
-deploy/              setup_server.sh, deploy.sh, nginx/, systemd/
+deploy/              setup_server.sh, deploy.sh (update), docker/nginx.conf, systemd/ (auto-update timer)
 ```

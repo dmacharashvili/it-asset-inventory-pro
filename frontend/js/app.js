@@ -1,6 +1,6 @@
 // App shell: hash router, role-based menu, notification bell, theme.
 import { api, auth } from "./api.js";
-import { $, esc, fmtDateTime, showError } from "./ui.js";
+import { $, esc, fmtDateTime, formModal, showError, toast } from "./ui.js";
 import dashboard from "./pages/dashboard.js";
 import products from "./pages/products.js";
 import movements from "./pages/movements.js";
@@ -81,12 +81,40 @@ $("#themeBtn").onclick = () => {
   document.documentElement.dataset.theme = t; localStorage.setItem("theme", t);
 };
 
+// ---------- session security ----------
+function startIdleTimer(minutes) {
+  // sign out automatically after N minutes without mouse / keyboard / touch activity
+  let last = Date.now();
+  ["click", "keydown", "mousemove", "touchstart", "scroll"].forEach(ev =>
+    window.addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
+  setInterval(() => {
+    if (Date.now() - last > minutes * 60000) auth.logout(`Signed out after ${minutes} minutes of inactivity.`);
+  }, 30000);
+}
+
+let pwModalOpen = false;
+function forcePasswordChange(policy) {
+  if (pwModalOpen) return;
+  pwModalOpen = true;
+  formModal("Set your own password", [
+    { name: "old_password", label: "Temporary password", type: "password", required: true },
+    { name: "new_password", label: "New password", type: "password", required: true, hint: policy },
+  ], async v => {
+    auth.save(await api("/auth/me/password", { method: "PATCH", body: v }));
+    toast("Password changed"); pwModalOpen = false; route();
+  }, {}, "Change password", { locked: true, intro: "Your account uses a temporary password. Choose your own to continue." });
+}
+
 window.addEventListener("hashchange", route);
 window.addEventListener("app:refresh-bell", loadBell);
 
 (async () => {
-  try { auth.setUser(await api("/auth/me")); } catch { return auth.logout(); }
+  try { auth.setUser(await api("/auth/me")); } catch { return auth.clearLocal(); }
+  const cfg = await api("/auth/settings").catch(() => ({ idle_timeout_minutes: 15, password_policy: "" }));
+  startIdleTimer(cfg.idle_timeout_minutes || 15);
+  window.addEventListener("app:password-required", () => forcePasswordChange(cfg.password_policy));
   renderNav();
+  if (auth.user.must_change_password) { forcePasswordChange(cfg.password_policy); }
   route();
   loadBell();
   setInterval(loadBell, 60000);

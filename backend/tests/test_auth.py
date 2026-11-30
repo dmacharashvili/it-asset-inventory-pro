@@ -4,7 +4,7 @@ from tests.conftest import login, make_user
 
 def test_register_is_always_staff(client):
     r = client.post("/api/v1/auth/register",
-                    json={"email": "new@test.ge", "full_name": "New User", "password": "Secret123"})
+                    json={"email": "new@test.ge", "full_name": "New User", "password": "Secret123!"})
     assert r.status_code == 201
     assert r.json()["role"] == "staff"
 
@@ -12,14 +12,14 @@ def test_register_is_always_staff(client):
 def test_register_disabled_403(client, monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "ALLOW_SELF_REGISTER", False)
-    assert client.get("/api/v1/auth/settings").json() == {"allow_self_register": False}
+    assert client.get("/api/v1/auth/settings").json()["allow_self_register"] is False
     r = client.post("/api/v1/auth/register",
-                    json={"email": "no@test.ge", "full_name": "No", "password": "Secret123"})
+                    json={"email": "no@test.ge", "full_name": "No", "password": "Secret123!"})
     assert r.status_code == 403
 
 
 def test_duplicate_email_409(client):
-    body = {"email": "dup@test.ge", "full_name": "Dup", "password": "Secret123"}
+    body = {"email": "dup@test.ge", "full_name": "Dup", "password": "Secret123!"}
     client.post("/api/v1/auth/register", json=body)
     assert client.post("/api/v1/auth/register", json=body).status_code == 409
 

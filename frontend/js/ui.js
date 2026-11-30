@@ -8,13 +8,13 @@ export const money = v => v === null || v === undefined ? "—" : `₾${Number(v
 export const label = s => String(s ?? "").replace(/_/g, " ");
 
 // ---------- toast ----------
-export function toast(message, type = "success") {
+export function toast(message, type = "success", ms = 4000) {
   const box = $("#toasts");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
   el.textContent = message;
   box.appendChild(el);
-  setTimeout(() => el.remove(), 4000);
+  setTimeout(() => el.remove(), ms);
 }
 export const showError = e => toast(e.requestId ? `${e.message} (ref ${e.requestId})` : e.message, "error");
 
@@ -25,6 +25,8 @@ const BADGE = {
   critical: "red", out: "red", expired: "red", rejected: "red", cancelled: "gray", retired: "gray",
   in_repair: "amber", adjustment: "purple", blocked: "red", admin: "purple", manager: "blue", staff: "gray",
   high: "red", normal: "gray",
+  created: "gray", assign: "blue", return: "green", transfer: "purple", status: "amber", purchase: "purple",
+  login: "green", login_failed: "amber", locked: "red", logout: "gray", reset_password: "amber", import: "blue", sync: "purple",
 };
 export const badge = v => `<span class="badge ${BADGE[v] || "gray"}">${esc(label(v))}</span>`;
 
@@ -50,15 +52,15 @@ export function pager(data, onPage) {
 }
 
 // ---------- modal ----------
-export function modal(title, html, { wide = false } = {}) {
+export function modal(title, html, { wide = false, locked = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <header><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="Close">✕</button></header>
+    <header><h3>${esc(title)}</h3>${locked ? "" : '<button class="icon-btn" data-close aria-label="Close">✕</button>'}</header>
     <div class="modal-body">${html}</div></div>`;
   const close = () => wrap.remove();
-  wrap.addEventListener("click", e => { if (e.target === wrap || e.target.closest("[data-close]")) close(); });
-  document.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", k); } });
+  wrap.addEventListener("click", e => { if ((e.target === wrap && !locked) || e.target.closest("[data-close]")) close(); });
+  if (!locked) document.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", k); } });
   document.body.appendChild(wrap);
   wrap.querySelector("input,select,textarea,button:not([data-close])")?.focus();
   return { el: wrap, close };
@@ -69,7 +71,7 @@ export function modal(title, html, { wide = false } = {}) {
  * fields: [{name, label, type: text|number|email|password|date|select|textarea|checkbox, options:[{value,label}], required, step, hint}]
  * onSubmit(values) -> Promise. Modal closes on success.
  */
-export function formModal(title, fields, onSubmit, values = {}, submitText = "Save") {
+export function formModal(title, fields, onSubmit, values = {}, submitText = "Save", { locked = false, intro = "" } = {}) {
   const input = f => {
     const v = values[f.name] ?? f.default ?? "";
     const req = f.required ? "required" : "";
@@ -78,15 +80,16 @@ export function formModal(title, fields, onSubmit, values = {}, submitText = "Sa
         `<option value="${esc(o.value)}" ${String(o.value) === String(v) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
     }
     if (f.type === "textarea") return `<textarea name="${f.name}" rows="3" ${req}>${esc(v)}</textarea>`;
+    if (f.type === "file") return `<input type="file" name="${f.name}" accept="${f.accept || ""}" ${req}>`;
     if (f.type === "checkbox") return `<label class="switch"><input type="checkbox" name="${f.name}" ${v ? "checked" : ""}><span></span> ${esc(f.hint || "")}</label>`;
     return `<input type="${f.type || "text"}" name="${f.name}" value="${esc(v)}" ${req} ${f.step ? `step="${f.step}"` : ""} ${f.min !== undefined ? `min="${f.min}"` : ""}>`;
   };
-  const html = `<form class="form-grid">${fields.map(f =>
+  const html = `${intro ? `<p class="muted">${intro}</p>` : ""}<form class="form-grid">${fields.map(f =>
     `<label class="field ${f.full ? "full" : ""}"><span>${esc(f.label)}${f.required ? " *" : ""}</span>${input(f)}
      ${f.hint && f.type !== "checkbox" ? `<small>${esc(f.hint)}</small>` : ""}</label>`).join("")}
-    <div class="form-actions full"><button type="button" class="btn ghost" data-close>Cancel</button>
+    <div class="form-actions full">${locked ? "" : '<button type="button" class="btn ghost" data-close>Cancel</button>'}
     <button class="btn primary" type="submit">${esc(submitText)}</button></div></form>`;
-  const m = modal(title, html, { wide: fields.length > 6 });
+  const m = modal(title, html, { wide: fields.length > 6, locked });
   const form = m.el.querySelector("form");
   form.onsubmit = async e => {
     e.preventDefault();
@@ -94,6 +97,7 @@ export function formModal(title, fields, onSubmit, values = {}, submitText = "Sa
     fields.forEach(f => {
       const el = form.elements[f.name];
       if (f.type === "checkbox") out[f.name] = el.checked;
+      else if (f.type === "file") out[f.name] = el.files[0] || null;
       else if (el.value === "") out[f.name] = null;
       else if (f.type === "number" || f.int) out[f.name] = Number(el.value);
       else out[f.name] = el.value;
@@ -108,3 +112,6 @@ export function formModal(title, fields, onSubmit, values = {}, submitText = "Sa
 export function confirmBox(text) { return window.confirm(text); }
 
 export const opts = (rows, labelKey = "name") => rows.map(r => ({ value: r.id, label: r[labelKey] }));
+
+export const UNITS = ["pcs", "box", "pack", "set", "roll", "ream", "m"];
+export const pill = (text, color = "gray") => `<span class="badge ${color}">${esc(text)}</span>`;

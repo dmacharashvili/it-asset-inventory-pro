@@ -20,7 +20,8 @@ from app.config import settings
 from app.database import engine
 from app.debug import debug_print
 from app.logging_config import logger, setup_logging
-from app.routers import admin, assets, auth, categories, locations, movements, products, requests, suppliers
+from app.routers import (admin, assets, auth, categories, locations, movements, products, requests, suppliers,
+                         users)
 from app.services.expiry_service import run_expiry_check
 
 # Windows consoles may not be UTF-8: never crash on symbols like ⚠ in prints
@@ -42,18 +43,39 @@ async def _expiry_loop():
         await asyncio.sleep(settings.EXPIRY_CHECK_HOURS * 3600)
 
 
+def _ldap_sync_job():
+    from app.database import SessionLocal
+    from app.services.ldap_service import sync_users
+    with SessionLocal() as db:
+        sync_users(db)
+
+
+async def _ldap_loop():
+    """Automatic directory sync every LDAP_SYNC_HOURS (only when LDAP is enabled)."""
+    while True:
+        try:
+            await run_in_threadpool(_ldap_sync_job)
+        except Exception:
+            logger.exception("Scheduled LDAP sync failed")
+        await asyncio.sleep(settings.LDAP_SYNC_HOURS * 3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup / shutdown hooks."""
     logger.info("Starting %s (env=%s, debug_print=%s)", settings.APP_NAME, settings.ENV, settings.DEBUG_PRINT)
-    task = asyncio.create_task(_expiry_loop()) if settings.EXPIRY_CHECK_HOURS > 0 else None
+    tasks = []
+    if settings.EXPIRY_CHECK_HOURS > 0:
+        tasks.append(asyncio.create_task(_expiry_loop()))
+    if settings.LDAP_ENABLED and settings.LDAP_SYNC_HOURS > 0:
+        tasks.append(asyncio.create_task(_ldap_loop()))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
     logger.info("Shutdown")
 
 
-app = FastAPI(title=settings.APP_NAME, version="1.0.0", lifespan=lifespan,
+app = FastAPI(title=settings.APP_NAME, version="1.1.0", lifespan=lifespan,
               docs_url="/docs", redoc_url="/redoc", openapi_url=f"{API}/openapi.json")
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=False,
@@ -77,6 +99,13 @@ async def log_requests(request: Request, call_next):
                     response.status_code, ms)
         debug_print("request", id=request_id, path=request.url.path, status=response.status_code)
     response.headers["X-Request-ID"] = request_id
+    # security headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.path.startswith(API):
+        response.headers["Cache-Control"] = "no-store"  # tokens / personal data never cached
     return response
 
 
@@ -88,7 +117,7 @@ def health():
     return {"status": "ok", "app": settings.APP_NAME}
 
 
-for r in (auth, categories, products, movements, assets, locations, suppliers, requests, admin):
+for r in (auth, users, categories, products, movements, assets, locations, suppliers, requests, admin):
     app.include_router(r.router, prefix=API)
 
 # Serve the separate frontend folder on "/" for local runs (Nginx does this on the server)

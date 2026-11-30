@@ -1,6 +1,6 @@
 // Stock (products): search, filter, CRUD, register movements, request items.
 import { api, auth } from "../api.js";
-import { badge, esc, fmtDateTime, formModal, modal, money, opts, pager, showError, table, toast } from "../ui.js";
+import { UNITS, badge, esc, fmtDateTime, formModal, modal, money, opts, pager, showError, table, toast } from "../ui.js";
 
 let state = { page: 1, search: "", category_id: "", low_stock: false };
 
@@ -26,7 +26,8 @@ export default async function products(view) {
     { name: "name", label: "Name", required: true, full: true },
     { name: "sku", label: "SKU (product code)", required: true },
     { name: "category_id", label: "Category", type: "select", options: opts(cats), required: true, int: true },
-    { name: "unit", label: "Unit", default: "pcs" },
+    { name: "unit", label: "Unit (whole numbers)", type: "select", required: true, default: "pcs",
+      options: UNITS.map(u => ({ value: u, label: u })) },
     { name: "price", label: "Price (₾)", type: "number", step: "0.01", min: 0 },
     { name: "reorder_level", label: "Reorder level (warning)", type: "number", default: 10, min: 0 },
     { name: "min_stock_level", label: "Minimum level (critical)", type: "number", default: 5, min: 0 },

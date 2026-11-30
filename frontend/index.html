@@ -41,11 +41,12 @@
       <form id="registerForm" class="hidden" novalidate>
         <label class="field"><span>Full name</span><input name="full_name" required></label>
         <label class="field"><span>Email</span><input type="email" name="email" required></label>
-        <label class="field"><span>Password (min 8)</span><input type="password" name="password" minlength="8" required></label>
+        <label class="field"><span>Password</span><input type="password" name="password" minlength="9" required>
+          <small id="pwPolicy">At least 9 characters, with one uppercase letter, one number and one symbol.</small></label>
         <button class="btn primary block" type="submit">Create account</button>
         <p class="muted small center"><a href="#" id="showLogin">Back to sign in</a></p>
       </form>
-      <footer class="muted small center">© vlab.ge · InventoryPro v1.0</footer>
+      <footer class="muted small center">© vlab.ge · InventoryPro v1.1</footer>
     </section>
   </main>
   <div id="toasts" aria-live="polite"></div>

@@ -7,12 +7,12 @@ from app.core.pagination import paginate
 from app.core.security import get_current_active_user, is_manager, require_manager_or_above
 from app.database import get_db
 from app.debug import debug_print
-from app.models import Asset, AssetHistory, Product, Request, RequestApproval, User
+from app.models import Asset, Product, Request, RequestApproval, User
 from app.schemas.common import Page
 from app.schemas.product import MovementCreate
 from app.schemas.request import ApprovalOut, DecisionIn, FulfilIn, RequestCreate, RequestOut
 from app.services.audit_service import log_action
-from app.services.movement_service import create_movement
+from app.services.movement_service import apply_asset_change, create_movement
 from app.services.notification_service import add_notification
 
 router = APIRouter(prefix="/requests", tags=["Requests"])
@@ -59,6 +59,8 @@ def create_request(data: RequestCreate, db: Session = Depends(get_db), user: Use
     """Request form: who asks, for whom, what, how many, why."""
     if data.type == "stock" and not data.product_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Stock request needs product_id")
+    if data.type == "purchase" and not data.title:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Purchase request needs a title (what to buy)")
     if data.type in ("repair", "change") and not data.asset_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Repair/change request needs asset_id")
     if data.asset_id:
@@ -69,8 +71,9 @@ def create_request(data: RequestCreate, db: Session = Depends(get_db), user: Use
     req.requested_for = data.requested_for or user.id
     db.add(req)
     db.flush()
-    add_notification(db, "request", f"New {req.type} request #{req.id}",
-                     f"{user.full_name}: {req.description[:120]}", link="#/requests")
+    what = req.title or req.description[:120]
+    add_notification(db, "request", f"New {req.type.replace('_', ' ')} request #{req.id}",
+                     f"{user.full_name}: {what}", link="#/requests")
     log_action(db, user.id, "create", "request", req.id)
     db.commit()
     debug_print("request created", id=req.id, type=req.type, by=user.email)
@@ -118,17 +121,17 @@ def fulfil(request_id: int, data: FulfilIn, background_tasks: BackgroundTasks, d
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Product not found")
         create_movement(db, MovementCreate(product_id=req.product_id, movement_type="out", quantity=req.quantity,
                                            reason=f"Request #{req.id}", request_id=req.id), user, background_tasks)
-    elif req.type in ("new_asset", "custom") and data.asset_id:
+    elif req.type in ("new_asset", "custom", "purchase") and data.asset_id:
+        # give a unit from stock (for purchases: the newly bought and registered unit)
         asset = db.get(Asset, data.asset_id)
         if not asset or asset.status != "in_stock":
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Asset must exist and be in stock")
-        db.add(AssetHistory(asset_id=asset.id, action="assigned", to_user_id=req.requested_for,
-                            performed_by=user.id, note=f"Request #{req.id}"))
-        asset.owner_id, asset.status, req.asset_id = req.requested_for, "assigned", asset.id
+        apply_asset_change(db, asset, user, owner_id=req.requested_for, status="assigned",
+                           reason=f"Request #{req.id}", request_id=req.id)
+        req.asset_id = asset.id
     elif req.type == "repair" and req.asset_id:
         asset = db.get(Asset, req.asset_id)
-        db.add(AssetHistory(asset_id=asset.id, action="repair", performed_by=user.id, note=f"Request #{req.id}"))
-        asset.status = "in_repair"
+        apply_asset_change(db, asset, user, status="in_repair", reason=f"Request #{req.id}", request_id=req.id)
 
     req.status = "fulfilled"
     add_notification(db, "request", f"Request #{req.id} fulfilled", data.comment or "", user_id=req.requested_by,

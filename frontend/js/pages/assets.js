@@ -1,8 +1,11 @@
-// Assets: list, create/edit, assign/return, history; staff can request repair/change.
+// Assets: "Units" tab (every physical item) and "Summary" tab (how many of each model, by status).
+// Every assign / return / transfer / status change is logged as a movement by the backend.
 import { api, auth } from "../api.js";
-import { badge, esc, fmtDate, fmtDateTime, formModal, modal, money, opts, pager, table, toast } from "../ui.js";
+import { badge, esc, fmtDate, fmtDateTime, formModal, label, modal, money, opts, pager, table, toast } from "../ui.js";
 
-let state = { page: 1, search: "", status: "", expiring_only: false };
+let state = { page: 1, search: "", status: "", expiring_only: false, name: "" };
+let tab = "units";
+const STATUSES = ["in_stock", "assigned", "in_repair", "retired"];
 
 export default async function assets(view) {
   const mgr = auth.isManager();
@@ -10,30 +13,69 @@ export default async function assets(view) {
     api("/categories"), api("/locations"), api("/departments"),
     mgr ? api("/users/lookup") : Promise.resolve([]), mgr ? api("/suppliers") : Promise.resolve([]),
   ]);
+  const ctx = { mgr, cats, locations, departments, users, suppliers };
+
+  view.innerHTML = `${mgr ? `<div class="tabs"><button data-t="units">Units</button><button data-t="summary">Summary</button></div>` : ""}<div id="tab"></div>`;
+  view.querySelectorAll(".tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.t === tab);
+    b.onclick = () => { tab = b.dataset.t; assets(view); };
+  });
+  const box = view.querySelector("#tab");
+  return mgr && tab === "summary" ? summaryTab(box, view) : unitsTab(box, ctx);
+}
+
+// ---------------------------------------------------------------- Summary
+async function summaryTab(box, view) {
+  const s = await api("/assets/summary");
+  const t = s.totals;
+  box.innerHTML = `
+    <div class="grid kpis">
+      <div class="card kpi"><span class="num">${t.total}</span><span class="lbl">Units total</span></div>
+      <div class="card kpi good"><span class="num">${t.in_stock}</span><span class="lbl">In stock (free)</span></div>
+      <div class="card kpi"><span class="num">${t.assigned}</span><span class="lbl">Assigned</span></div>
+      <div class="card kpi warn"><span class="num">${t.in_repair}</span><span class="lbl">In repair</span></div>
+      <div class="card kpi"><span class="num">${t.retired}</span><span class="lbl">Retired</span></div>
+    </div>` + table([
+    { title: "Model", render: m => `<b>${esc(m.name)}</b>` },
+    { title: "Category", render: m => esc(m.category) },
+    { title: "Total", render: m => `<b>${m.total}</b>` },
+    { title: "In stock", render: m => m.in_stock ? `<span class="badge green">${m.in_stock}</span>` : "0" },
+    { title: "Assigned", key: "assigned" },
+    { title: "In repair", key: "in_repair" },
+    { title: "Retired", key: "retired" },
+    { title: "", render: m => `<button class="btn sm ghost" data-model="${esc(m.name)}">Show units</button>` },
+  ], s.items, "No assets yet");
+  box.querySelectorAll("[data-model]").forEach(b => b.onclick = () => {
+    state = { ...state, page: 1, name: b.dataset.model, search: "" }; tab = "units"; assets(view);
+  });
+}
+
+// ---------------------------------------------------------------- Units
+async function unitsTab(box, { mgr, cats, locations, departments, users, suppliers }) {
   const assetCats = cats.filter(c => c.kind === "asset");
   const name = (list, id, key = "name") => list.find(x => x.id === id)?.[key] || "—";
 
-  view.innerHTML = `
+  box.innerHTML = `
     <div class="toolbar">
       <input id="q" type="search" placeholder="Search tag, name, serial…" value="${esc(state.search)}">
-      <select id="st"><option value="">All statuses</option>${["in_stock", "assigned", "in_repair", "retired"].map(s =>
-        `<option value="${s}" ${state.status === s ? "selected" : ""}>${s.replace("_", " ")}</option>`).join("")}</select>
+      <select id="st"><option value="">All statuses</option>${STATUSES.map(s =>
+        `<option value="${s}" ${state.status === s ? "selected" : ""}>${label(s)}</option>`).join("")}</select>
       <label class="switch"><input type="checkbox" id="exp" ${state.expiring_only ? "checked" : ""}><span></span> Expiring only</label>
+      ${state.name ? `<button class="btn sm" id="clearModel">Model: ${esc(state.name)} ✕</button>` : ""}
       <span class="spacer"></span>
-      ${mgr ? `<button class="btn primary" id="add">+ Asset</button>` : `<button class="btn primary" id="reqNew">+ Request new asset</button>`}
+      ${mgr ? `<button class="btn primary" id="add">+ Units</button>`
+            : `<button class="btn" id="reqNew">Request asset</button><button class="btn primary" id="reqBuy">Request purchase</button>`}
     </div><div id="list"></div>`;
 
-  const fields = [
+  const detailFields = [
     { name: "name", label: "Name / model", required: true, full: true },
-    { name: "asset_tag", label: "Asset tag", required: true },
-    { name: "serial_number", label: "Serial number" },
     { name: "category_id", label: "Category", type: "select", options: opts(assetCats.length ? assetCats : cats), required: true, int: true },
-    { name: "status", label: "Status", type: "select", required: true, options: ["in_stock", "assigned", "in_repair", "retired"].map(s => ({ value: s, label: s.replace("_", " ") })) },
+    { name: "status", label: "Status", type: "select", required: true, options: STATUSES.map(s => ({ value: s, label: label(s) })) },
     { name: "location_id", label: "Location", type: "select", options: opts(locations), int: true },
     { name: "department_id", label: "Department", type: "select", options: opts(departments), int: true },
     { name: "supplier_id", label: "Supplier", type: "select", options: opts(suppliers), int: true },
     { name: "purchase_date", label: "Purchase date", type: "date" },
-    { name: "purchase_price", label: "Purchase price (₾)", type: "number", step: "0.01", min: 0 },
+    { name: "purchase_price", label: "Price per unit (₾)", type: "number", step: "0.01", min: 0 },
     { name: "depreciation_months", label: "Depreciation (months)", type: "number", min: 1 },
     { name: "warranty_end", label: "Warranty end", type: "date" },
     { name: "expiry_date", label: "Expiry / end of life", type: "date" },
@@ -43,8 +85,8 @@ export default async function assets(view) {
 
   const load = async () => {
     const data = await api("/assets", { params: { ...state, expiring_only: state.expiring_only || "", page_size: 15 } });
-    const box = view.querySelector("#list");
-    box.innerHTML = table([
+    const list = box.querySelector("#list");
+    list.innerHTML = table([
       { title: "Tag", render: a => `<span class="mono">${esc(a.asset_tag)}</span>` },
       { title: "Name", render: a => `<b>${esc(a.name)}</b><br><small class="muted">${esc(a.serial_number || "")}</small>` },
       { title: "Status", render: a => badge(a.status) },
@@ -54,27 +96,27 @@ export default async function assets(view) {
       { title: "Value", render: a => money(a.current_value ?? a.purchase_price) },
       { title: "", render: a => `<div class="actions">
         <button class="btn sm ghost" data-act="hist" data-id="${a.id}">History</button>
-        ${mgr ? `<button class="btn sm ghost" data-act="edit" data-id="${a.id}">Edit</button>
-          ${a.owner_id ? `<button class="btn sm" data-act="return" data-id="${a.id}">Return</button>`
-                       : `<button class="btn sm" data-act="assign" data-id="${a.id}">Assign</button>`}`
+        ${mgr ? `<button class="btn sm" data-act="move" data-id="${a.id}">⇄ Move</button>
+          <button class="btn sm ghost" data-act="edit" data-id="${a.id}">Edit</button>`
               : `<button class="btn sm" data-act="repair" data-id="${a.id}">Repair / change</button>`}</div>` },
     ], data.items, mgr ? "No assets" : "No assets assigned to you");
-    box.appendChild(pager(data, p => { state.page = p; load(); }));
-    box.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, data.items.find(x => x.id === Number(b.dataset.id))));
+    list.appendChild(pager(data, p => { state.page = p; load(); }));
+    list.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, data.items.find(x => x.id === Number(b.dataset.id))));
   };
 
   const act = async (what, a) => {
-    if (what === "edit") formModal(`Edit ${a.asset_tag}`, fields.filter(f => f.name !== "asset_tag"),
-      async v => { await api(`/assets/${a.id}`, { method: "PUT", body: v }); toast("Asset updated"); load(); }, a);
-    if (what === "assign") formModal(`Assign ${a.name}`, [
-      { name: "user_id", label: "User", type: "select", required: true, options: opts(users, "full_name"), int: true },
-      { name: "location_id", label: "New location", type: "select", options: opts(locations), int: true },
-      { name: "note", label: "Note" },
-    ], async v => { await api(`/assets/${a.id}/assign`, { method: "POST", body: v }); toast("Asset assigned"); load(); }, {}, "Assign");
-    if (what === "return") formModal(`Return ${a.name} to stock`, [
-      { name: "location_id", label: "Return to location", type: "select", options: opts(locations), int: true },
-      { name: "note", label: "Note / condition" },
-    ], async v => { await api(`/assets/${a.id}/return`, { method: "POST", body: v }); toast("Asset returned"); load(); }, {}, "Return");
+    if (what === "edit") formModal(`Edit ${a.asset_tag}`, [{ name: "serial_number", label: "Serial number" }, ...detailFields],
+      async v => { await api(`/assets/${a.id}`, { method: "PUT", body: v }); toast("Saved — changes logged in Movements"); load(); }, a);
+    if (what === "move") formModal(`Move ${a.asset_tag} — ${a.name}`, [
+      { name: "user_id", label: `Give to user (now: ${name(users, a.owner_id, "full_name")})`, type: "select", options: opts(users, "full_name"), int: true },
+      { name: "clear_owner", label: "Return to stock", type: "checkbox", hint: "Remove current owner" },
+      { name: "location_id", label: `New location (now: ${name(locations, a.location_id)})`, type: "select", options: opts(locations), int: true },
+      { name: "status", label: `New status (now: ${label(a.status)})`, type: "select", options: STATUSES.map(s => ({ value: s, label: label(s) })) },
+      { name: "note", label: "Reason / note", full: true },
+    ], async v => {
+      await api(`/assets/${a.id}/transfer`, { method: "POST", body: v });
+      toast("Moved — logged in Movements"); load();
+    }, {}, "Move", { intro: "Fill only what changes. Every change is written to the movement log." });
     if (what === "repair") formModal(`Request for ${a.name}`, [
       { name: "type", label: "Type", type: "select", required: true, options: [{ value: "repair", label: "Repair" }, { value: "change", label: "Change / replace" }] },
       { name: "priority", label: "Priority", type: "select", required: true, options: ["normal", "low", "high"].map(x => ({ value: x, label: x })) },
@@ -84,21 +126,36 @@ export default async function assets(view) {
       const h = await api(`/assets/${a.id}/history`);
       modal(`History — ${a.asset_tag}`, table([
         { title: "Date", render: x => fmtDateTime(x.created_at) },
-        { title: "Action", render: x => badge(x.action) },
-        { title: "From → To user", render: x => `${esc(name(users, x.from_user_id, "full_name"))} → ${esc(name(users, x.to_user_id, "full_name"))}` },
-        { title: "Location", render: x => esc(name(locations, x.to_location_id)) },
-        { title: "Note", render: x => esc(x.note || "") },
-      ], h), { wide: true });
+        { title: "Movement", render: x => badge(x.movement_type) },
+        { title: "User", render: x => `${esc(x.from_user_name || "—")} → ${esc(x.to_user_name || "—")}` },
+        { title: "Location", render: x => `${esc(x.from_location_name || "—")} → ${esc(x.to_location_name || "—")}` },
+        { title: "Status", render: x => x.to_status ? `${label(x.from_status || "—")} → ${label(x.to_status)}` : "" },
+        { title: "Note", render: x => esc(x.reason || "") },
+        { title: "By", render: x => esc(x.performed_by_name || "") },
+      ], h, "No movements"), { wide: true });
     }
   };
 
   let t;
-  view.querySelector("#q").oninput = e => { clearTimeout(t); t = setTimeout(() => { state.search = e.target.value; state.page = 1; load(); }, 300); };
-  view.querySelector("#st").onchange = e => { state.status = e.target.value; state.page = 1; load(); };
-  view.querySelector("#exp").onchange = e => { state.expiring_only = e.target.checked; state.page = 1; load(); };
-  view.querySelector("#add")?.addEventListener("click", () => formModal("New asset", [...fields,
-    { name: "owner_id", label: "Assign to user", type: "select", options: opts(users, "full_name"), int: true }],
-    async v => { await api("/assets", { method: "POST", body: v }); toast("Asset created"); load(); }, { status: "in_stock" }));
-  view.querySelector("#reqNew")?.addEventListener("click", () => location.hash = "#/requests/new");
+  box.querySelector("#q").oninput = e => { clearTimeout(t); t = setTimeout(() => { state.search = e.target.value; state.page = 1; load(); }, 300); };
+  box.querySelector("#st").onchange = e => { state.status = e.target.value; state.page = 1; load(); };
+  box.querySelector("#exp").onchange = e => { state.expiring_only = e.target.checked; state.page = 1; load(); };
+  box.querySelector("#clearModel")?.addEventListener("click", () => { state.name = ""; state.page = 1; unitsTab(box, { mgr, cats, locations, departments, users, suppliers }); });
+  box.querySelector("#reqNew")?.addEventListener("click", () => location.hash = "#/requests/new");
+  box.querySelector("#reqBuy")?.addEventListener("click", () => location.hash = "#/requests/purchase");
+  box.querySelector("#add")?.addEventListener("click", () => formModal("Register new units", [
+    { name: "quantity", label: "How many units", type: "number", required: true, default: 1, min: 1 },
+    { name: "tag_prefix", label: "Tag prefix (auto numbers)", hint: "LAP → LAP-0013, LAP-0014 …", default: "LAP" },
+    ...detailFields.filter(f => f.name !== "status"),
+    { name: "serials", label: "Serial numbers (optional, one per line)", type: "textarea", full: true },
+    { name: "owner_id", label: "Assign to user (only when quantity = 1)", type: "select", options: opts(users, "full_name"), int: true },
+  ], async v => {
+    const { serials, ...body } = v;
+    body.serial_numbers = (serials || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    body.status = "in_stock";
+    const created = await api("/assets", { method: "POST", body });
+    toast(`${created.length} unit(s) created: ${created.map(a => a.asset_tag).join(", ")}`, "success", 6000);
+    load();
+  }, { status: "in_stock" }, "Create units"));
   await load();
 }

@@ -1,4 +1,4 @@
-"""/admin - users, stats, audit log, notifications."""
+"""/admin - stats, audit log, checks, notifications (users live in routers/users.py)."""
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -6,77 +6,14 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.pagination import paginate
-from app.core.security import (get_current_active_user, hash_password, is_manager, require_admin,
-                               require_manager_or_above)
+from app.core.security import get_current_active_user, is_manager, require_admin, require_manager_or_above
 from app.database import get_db
-from app.debug import debug_print
 from app.models import Asset, AuditLog, Notification, Product, Request, StockMovement, User
 from app.schemas.common import Page
 from app.schemas.request import AuditOut, NotificationOut
-from app.schemas.user import RoleUpdate, StatusUpdate, UserCreate, UserOut
-from app.services.audit_service import log_action
 from app.services.expiry_service import asset_expiry_status, run_expiry_check
 
 router = APIRouter(tags=["Admin"])
-
-
-# ---------- users ----------
-@router.get("/admin/users", response_model=list[UserOut])
-def list_users(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    """All users."""
-    return db.scalars(select(User).order_by(User.id)).all()
-
-
-@router.get("/users/lookup", response_model=list[UserOut])
-def lookup_users(db: Session = Depends(get_db), _: User = Depends(require_manager_or_above)):
-    """Active users list for dropdowns (assign asset, request for)."""
-    return db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.full_name)).all()
-
-
-@router.post("/admin/users", response_model=UserOut, status_code=201)
-def create_user(data: UserCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    """Admin creates a user with any role."""
-    if db.scalar(select(User).where(User.email == data.email.lower())):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
-    user = User(email=data.email.lower(), full_name=data.full_name, role=data.role,
-                department_id=data.department_id, hashed_password=hash_password(data.password))
-    db.add(user)
-    db.flush()
-    log_action(db, admin.id, "create", "user", user.id, {"role": user.role})
-    db.commit()
-    return user
-
-
-def _target(db: Session, user_id: int, admin: User) -> User:
-    user = db.get(User, user_id)
-    if not user:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
-    if user.id == admin.id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot change your own role or status")
-    return user
-
-
-@router.patch("/admin/users/{user_id}/role", response_model=UserOut)
-def change_role(user_id: int, data: RoleUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    """Only admin can change roles."""
-    user = _target(db, user_id, admin)
-    old = user.role
-    user.role = data.role
-    log_action(db, admin.id, "role", "user", user.id, {"from": old, "to": data.role})
-    db.commit()
-    debug_print("role changed", user=user.email, old=old, new=data.role)
-    return user
-
-
-@router.patch("/admin/users/{user_id}/status", response_model=UserOut)
-def change_status(user_id: int, data: StatusUpdate, db: Session = Depends(get_db),
-                  admin: User = Depends(require_admin)):
-    """Block / activate a user."""
-    user = _target(db, user_id, admin)
-    user.is_active = data.is_active
-    log_action(db, admin.id, "status", "user", user.id, {"is_active": data.is_active})
-    db.commit()
-    return user
 
 
 # ---------- stats ----------
@@ -90,7 +27,7 @@ def stats(db: Session = Depends(get_db), _: User = Depends(require_manager_or_ab
     top = db.execute(
         select(Product.id, Product.name, Product.sku, func.sum(StockMovement.quantity).label("qty"),
                func.count(StockMovement.id).label("moves"))
-        .join(StockMovement).where(StockMovement.created_at >= today - timedelta(days=30))
+        .join(StockMovement, StockMovement.product_id == Product.id).where(StockMovement.created_at >= today - timedelta(days=30))
         .group_by(Product.id).order_by(func.count(StockMovement.id).desc()).limit(5)
     ).all()
     daily = db.execute(

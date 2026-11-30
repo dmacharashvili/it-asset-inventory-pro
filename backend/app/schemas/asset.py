@@ -28,7 +28,12 @@ class AssetBase(BaseModel):
 
 
 class AssetCreate(AssetBase):
-    asset_tag: str = Field(min_length=1, max_length=50)
+    """quantity > 1 creates several units: tags get -01, -02 ... (or use tag_prefix for auto numbering)."""
+
+    asset_tag: str | None = Field(default=None, max_length=50)
+    tag_prefix: str | None = Field(default=None, max_length=10, description="e.g. LAP -> LAP-0007, LAP-0008")
+    quantity: int = Field(default=1, ge=1, le=100)
+    serial_numbers: list[str] = Field(default_factory=list, description="optional, one per unit")
     owner_id: int | None = None
 
 
@@ -66,22 +71,19 @@ class AssignIn(BaseModel):
     note: str | None = None
 
 
+class TransferIn(BaseModel):
+    """Generic move: any of user / location / status. Logged as movement(s)."""
+
+    user_id: int | None = None
+    clear_owner: bool = False
+    location_id: int | None = None
+    status: AssetStatus | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+
 class ReturnIn(BaseModel):
     location_id: int | None = None
     note: str | None = None
-
-
-class AssetHistoryOut(ORMModel):
-    id: int
-    asset_id: int
-    action: str
-    from_user_id: int | None
-    to_user_id: int | None
-    from_location_id: int | None
-    to_location_id: int | None
-    note: str | None
-    performed_by: int
-    created_at: datetime
 
 
 # ---------- Location ----------

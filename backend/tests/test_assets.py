@@ -26,7 +26,7 @@ def test_asset_assign_and_visibility(client, admin, staff):
     cat = client.post(f"{API}/categories", json={"name": "Laptops", "kind": "asset"}, headers=admin).json()["id"]
     soon = (date.today() + timedelta(days=10)).isoformat()
     a = client.post(f"{API}/assets", json={"asset_tag": "LAP-1", "name": "Dell", "category_id": cat,
-                                           "warranty_end": soon}, headers=admin).json()
+                                           "warranty_end": soon}, headers=admin).json()[0]
     assert a["expiry_status"] == "expiring"
     assert client.get(f"{API}/assets", headers=staff).json()["total"] == 0  # staff sees only own
 
@@ -35,7 +35,8 @@ def test_asset_assign_and_visibility(client, admin, staff):
     assert r.json()["status"] == "assigned"
     assert client.get(f"{API}/assets/my", headers=staff).json()[0]["asset_tag"] == "LAP-1"
     hist = client.get(f"{API}/assets/{a['id']}/history", headers=admin).json()
-    assert [h["action"] for h in hist] == ["assigned", "created"]
+    assert [h["movement_type"] for h in hist] == ["assign", "created"]
+    assert hist[0]["to_user_id"] == me["id"] and hist[0]["to_status"] == "assigned"
 
 
 def test_duplicate_asset_tag(client, admin):

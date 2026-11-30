@@ -19,8 +19,28 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str = "change-me"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 1
+
+    # Session security
+    MAX_FAILED_LOGINS: int = 5          # lock account after N wrong passwords
+    LOCKOUT_MINUTES: int = 15           # how long the lock lasts
+    IDLE_TIMEOUT_MINUTES: int = 15      # web UI signs out after inactivity
+
+    # Identity source: LDAP / Active Directory (off by default)
+    LDAP_ENABLED: bool = False
+    LDAP_SERVER: str = "ldap://dc.vlab.local:389"       # ldaps://...:636 for TLS
+    LDAP_BIND_DN: str = ""                               # service account DN
+    LDAP_BIND_PASSWORD: str = ""
+    LDAP_BASE_DN: str = "dc=vlab,dc=local"
+    LDAP_USER_FILTER: str = "(&(objectClass=person)(mail=*))"
+    LDAP_ATTR_EMAIL: str = "mail"
+    LDAP_ATTR_NAME: str = "displayName"
+    LDAP_ATTR_DEPARTMENT: str = "department"
+    LDAP_ADMIN_GROUP_DN: str = ""                        # members -> admin
+    LDAP_MANAGER_GROUP_DN: str = ""                      # members -> manager
+    LDAP_DEFAULT_ROLE: str = "staff"
+    LDAP_SYNC_HOURS: int = 0                             # auto sync interval, 0 = manual only
 
     ALLOW_SELF_REGISTER: bool = False  # admin creates users; set true to allow sign-up
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:5500,http://127.0.0.1:5500"
