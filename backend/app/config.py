@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 1
 
-    ALLOW_SELF_REGISTER: bool = True
+    ALLOW_SELF_REGISTER: bool = False  # admin creates users; set true to allow sign-up
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:5500,http://127.0.0.1:5500"
 
     # Debug print switch: True -> debug_print() writes to the terminal

@@ -5,6 +5,7 @@ from dotenv_loader import load_test_db_url  # small helper below
 
 os.environ["DATABASE_URL"] = load_test_db_url()
 os.environ["DEBUG_PRINT"] = "false"
+os.environ["ALLOW_SELF_REGISTER"] = "true"
 os.environ["EXPIRY_CHECK_HOURS"] = "0"
 os.environ["SERVE_FRONTEND"] = "false"
 

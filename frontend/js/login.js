@@ -8,6 +8,11 @@ const loginForm = $("#loginForm");
 const registerForm = $("#registerForm");
 const err = $("#loginError");
 
+// Hide "Register" when the server has self-registration switched off
+api("/auth/settings").then(s => {
+  if (!s.allow_self_register) $("#showRegister").parentElement.classList.add("hidden");
+}).catch(() => {});
+
 $(".pw-toggle").onclick = () => {
   const i = loginForm.password;
   i.type = i.type === "password" ? "text" : "password";

@@ -37,6 +37,12 @@ def _tokens(user: User) -> Token:
                  user=UserOut.model_validate(user))
 
 
+@router.get("/settings")
+def auth_settings():
+    """Public info for the login page (e.g. show or hide the Register link)."""
+    return {"allow_self_register": settings.ALLOW_SELF_REGISTER}
+
+
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(data: UserRegister, db: Session = Depends(get_db)):
     """Self-registration. Role is ALWAYS staff."""
