@@ -13,17 +13,18 @@
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#/dashboard"><img src="img/logo.svg" alt=""><span><b>vlab</b><small>InventoryPro</small></span></a>
       <nav id="nav" aria-label="Main"></nav>
-      <div class="sidebar-foot"><button class="btn ghost block" id="logoutBtn">⎋ Sign out</button></div>
+      <div class="sidebar-foot"><button class="btn ghost block" id="logoutBtn">⎋ <span data-i18n="Sign out">Sign out</span></button></div>
     </aside>
 
     <div class="main">
       <header class="topbar">
-        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu" data-i18n-aria="Menu">☰</button>
         <h1 id="pageTitle">Dashboard</h1>
         <div class="top-actions">
-          <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode">🌓</button>
+          <button class="lang-btn" id="langBtn" title="Language" data-i18n-title="Language">🌐 <span id="langCode">KA</span></button>
+          <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" data-i18n-aria="Toggle dark mode">🌓</button>
           <div class="bell-wrap">
-            <button class="icon-btn" id="bellBtn" aria-label="Notifications">🔔<span id="bellCount" class="bell-count hidden"></span></button>
+            <button class="icon-btn" id="bellBtn" aria-label="Notifications" data-i18n-aria="Notifications">🔔<span id="bellCount" class="bell-count hidden"></span></button>
             <div id="bellPanel" class="bell-panel hidden"></div>
           </div>
           <a href="#/profile" class="user-chip" id="userChip"></a>

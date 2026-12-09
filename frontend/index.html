@@ -13,40 +13,41 @@
     <section class="login-brand">
       <img src="img/logo.svg" alt="vlab logo" class="login-logo">
       <h1>vlab</h1>
-      <p class="tagline">Virtual IT Laboratory</p>
-      <p class="product">InventoryPro — IT asset &amp; stock control</p>
+      <p class="tagline" data-i18n="Virtual IT Laboratory">Virtual IT Laboratory</p>
+      <p class="product" data-i18n="InventoryPro — IT asset &amp; stock control">InventoryPro — IT asset &amp; stock control</p>
       <ul class="features">
-        <li>Track stock, assets and locations</li>
-        <li>Low-stock and expiry alerts</li>
-        <li>Requests, approvals and suppliers</li>
+        <li data-i18n="Track stock, assets and locations">Track stock, assets and locations</li>
+        <li data-i18n="Low-stock and expiry alerts">Low-stock and expiry alerts</li>
+        <li data-i18n="Requests, approvals and suppliers">Requests, approvals and suppliers</li>
       </ul>
     </section>
 
     <section class="login-card">
-      <h2>Sign in</h2>
-      <p class="muted">Use your vlab.ge account</p>
+      <div class="lang-switch"><button type="button" class="btn ghost sm" id="langBtn">🌐 ქართული</button></div>
+      <h2 data-i18n="Sign in">Sign in</h2>
+      <p class="muted" data-i18n="Use your vlab.ge account">Use your vlab.ge account</p>
       <form id="loginForm" novalidate>
-        <label class="field"><span>Email</span>
+        <label class="field"><span data-i18n="Email">Email</span>
           <input type="email" name="email" autocomplete="username" required placeholder="name@vlab.ge"></label>
-        <label class="field"><span>Password</span>
+        <label class="field"><span data-i18n="Password">Password</span>
           <div class="pw-wrap">
             <input type="password" name="password" autocomplete="current-password" required placeholder="••••••••">
-            <button type="button" class="pw-toggle" aria-label="Show password">👁</button>
+            <button type="button" class="pw-toggle" aria-label="Show password" data-i18n-aria="Show password">👁</button>
           </div></label>
         <div id="loginError" class="form-error" role="alert"></div>
-        <button class="btn primary block" type="submit">Sign in</button>
+        <button class="btn primary block" type="submit" data-i18n="Sign in">Sign in</button>
       </form>
-      <p class="muted small center">No account? <a href="#" id="showRegister">Register</a></p>
+      <p class="muted small center"><span data-i18n="No account?">No account?</span> <a href="#" id="showRegister" data-i18n="Register">Register</a></p>
 
       <form id="registerForm" class="hidden" novalidate>
-        <label class="field"><span>Full name</span><input name="full_name" required></label>
-        <label class="field"><span>Email</span><input type="email" name="email" required></label>
-        <label class="field"><span>Password</span><input type="password" name="password" minlength="9" required>
-          <small id="pwPolicy">At least 9 characters, with one uppercase letter, one number and one symbol.</small></label>
-        <button class="btn primary block" type="submit">Create account</button>
-        <p class="muted small center"><a href="#" id="showLogin">Back to sign in</a></p>
+        <label class="field"><span data-i18n="Full name">Full name</span><input name="full_name" required></label>
+        <label class="field"><span data-i18n="Email">Email</span><input type="email" name="email" required></label>
+        <label class="field"><span data-i18n="Password">Password</span><input type="password" name="password" minlength="9" required>
+          <small id="pwPolicy" data-i18n="At least 9 characters, with one uppercase letter, one number and one symbol.">At least 9 characters, with one uppercase letter, one number and one symbol.</small></label>
+        <button class="btn primary block" type="submit" data-i18n="Create account">Create account</button>
+        <p class="muted small center"><a href="#" id="showLogin" data-i18n="Back to sign in">Back to sign in</a></p>
       </form>
-      <footer class="muted small center">© vlab.ge · InventoryPro v1.2</footer>
+      <footer class="muted small center">© vlab.ge · InventoryPro v1.3</footer>
     </section>
   </main>
   <div id="toasts" aria-live="polite"></div>

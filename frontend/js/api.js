@@ -1,5 +1,6 @@
 // Tiny API client: adds JWT, refreshes it on 401, returns JSON or throws Error(detail).
 import { API_BASE } from "./config.js";
+import { lang } from "./i18n.js";
 
 const store = sessionStorage;
 
@@ -51,7 +52,7 @@ export async function api(path, { method = "GET", body, params, form, file, retr
     Object.entries(params).forEach(([k, v]) => { if (v !== "" && v !== null && v !== undefined) q.set(k, v); });
     if ([...q].length) url += "?" + q;
   }
-  const headers = {};
+  const headers = { "Accept-Language": lang() };
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   let payload;
   if (file) { payload = new FormData(); payload.append("file", file); }

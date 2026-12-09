@@ -198,3 +198,29 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px sol
   .table tr:hover td { background: none; }
   .pager { flex-wrap: wrap; justify-content: center; }
 }
+
+/* ---------- language switch (v1.3) ---------- */
+.lang-switch { display: flex; justify-content: flex-end; margin: -24px -8px 0 0; }
+.lang-btn { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.lang-btn:hover { background: var(--surface-2); }
+html[lang="ka"] .btn { letter-spacing: 0; }
+html[lang="ka"] .table th { text-transform: none; }
+
+/* ---------- guide (v1.3) ---------- */
+.guide { max-width: 920px; }
+.guide .card { margin-bottom: 16px; }
+.guide h3 { margin-bottom: 8px; }
+.guide ol, .guide ul.dots { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.guide ul.dots { list-style: disc; }
+.guide .tip { border-left: 4px solid var(--primary); background: var(--surface-2); padding: 10px 14px; border-radius: 8px; margin-top: 10px; }
+.guide .warn { border-left-color: var(--amber, #d97706); }
+.guide nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.guide kbd, .guide .ui { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.guide .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.guide .flow span { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 600; }
+.guide .flow i { font-style: normal; color: var(--muted); }
+/* long (Georgian) page titles must not push the top-bar buttons off a phone screen */
+.topbar h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .lang-btn { padding: 0 8px; } .topbar .top-actions { gap: 4px; } }

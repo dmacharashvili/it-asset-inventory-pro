@@ -1,6 +1,6 @@
 # vlab InventoryPro — IT Asset & Stock Control
 
-**vlab.ge · Virtual IT Laboratory** — exam project 2 · version **1.2**
+**vlab.ge · Virtual IT Laboratory** — exam project 2 · version **1.3**
 
 | Folder | What |
 | --- | --- |
@@ -10,6 +10,14 @@
 | `docker-compose.yml` | API + Nginx containers (PostgreSQL runs on the host) |
 
 ## Features
+
+**Languages and help (v1.3)**
+- Full **Georgian (ქართული)** and English UI: menu, pages, forms, buttons, statuses, toasts, server errors and notifications; dates as dd.mm.yyyy
+- Switch with **🌐 KA / EN** in the top bar, on the sign-in page or in Profile; the choice is saved in the browser
+- Translations live in `frontend/js/i18n.ka.js` (English text = key); `python3 tools/i18n_check.py` lists texts missing a translation
+- In-app **❓ Guide** page (by role) with the correct processes: add stock vs refill, register asset units, assign / change owner / hand over, requests
+- Same SKU again in **+ Product** offers to **refill** the existing product (IN movement) instead of failing
+- **Users → 💻 Assets**: see one person's assets, change the owner of a unit or hand everything over
 
 **Stock and assets**
 - Stock items with `in` / `out` / `adjustment` movements in one DB transaction (row lock); units: pcs, box, pack, set, roll, ream, m

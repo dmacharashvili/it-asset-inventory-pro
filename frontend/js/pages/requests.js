@@ -1,5 +1,6 @@
 // Requests: create (who for, what, how many, why), approve / reject / fulfil, take out stock.
 import { api, auth } from "../api.js";
+import { t } from "../i18n.js";
 import { badge, esc, fmtDateTime, formModal, opts, pager, showError, table, toast } from "../ui.js";
 
 let state = { page: 1, status: "" };
@@ -10,14 +11,14 @@ export default async function requests(view, args = []) {
     api("/categories"), api("/products", { params: { page_size: 100 } }).then(d => d.items),
     mgr ? api("/users/lookup") : Promise.resolve([]), api("/assets/my"),
   ]);
-  const uname = id => id === auth.user.id ? "Me" : (users.find(u => u.id === id)?.full_name || `#${id}`);
+  const uname = id => id === auth.user.id ? t("Me") : (users.find(u => u.id === id)?.full_name || `#${id}`);
 
   view.innerHTML = `
     <div class="toolbar">
-      <select id="st"><option value="">All statuses</option>${["pending", "approved", "rejected", "fulfilled", "cancelled"].map(s =>
-        `<option ${state.status === s ? "selected" : ""}>${s}</option>`).join("")}</select>
-      <span class="spacer"></span><button class="btn" id="new">+ New request</button>
-      <button class="btn primary" id="buy">🛒 Request purchase</button>
+      <select id="st"><option value="">${t("All statuses")}</option>${["pending", "approved", "rejected", "fulfilled", "cancelled"].map(s =>
+        `<option value="${s}" ${state.status === s ? "selected" : ""}>${t(s)}</option>`).join("")}</select>
+      <span class="spacer"></span><button class="btn" id="new">+ ${t("New request")}</button>
+      <button class="btn primary" id="buy">🛒 ${t("Request purchase")}</button>
     </div><div id="list"></div>`;
 
   const newRequest = () => formModal("New request", [
@@ -58,7 +59,7 @@ export default async function requests(view, args = []) {
       { title: "Date", render: r => fmtDateTime(r.created_at) },
       { title: "Type", render: r => badge(r.type) },
       { title: "Requested by / for", render: r => `${esc(uname(r.requested_by))} → ${esc(uname(r.requested_for))}` },
-      { title: "What", render: r => `${r.title ? `<b>${esc(r.title)}</b> × ${r.quantity}${r.estimated_cost ? ` · ₾${Number(r.estimated_cost).toFixed(2)}` : ""}<br>` : ""}${r.product_id ? `<b>${esc(products.find(p => p.id === r.product_id)?.name || "")}</b> × ${r.quantity}<br>` : ""}${esc(r.description)}${r.vendor ? `<br><small class="muted">Vendor: ${esc(r.vendor)}</small>` : ""}${r.link && /^https?:\/\//.test(r.link) ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ""}` },
+      { title: "What", render: r => `${r.title ? `<b>${esc(r.title)}</b> × ${r.quantity}${r.estimated_cost ? ` · ₾${Number(r.estimated_cost).toFixed(2)}` : ""}<br>` : ""}${r.product_id ? `<b>${esc(products.find(p => p.id === r.product_id)?.name || "")}</b> × ${r.quantity}<br>` : ""}${esc(r.description)}${r.vendor ? `<br><small class="muted">${t("Vendor")}: ${esc(r.vendor)}</small>` : ""}${r.link && /^https?:\/\//.test(r.link) ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener">${t("link")}</a>` : ""}` },
       { title: "Priority", render: r => badge(r.priority) },
       { title: "Status", render: r => badge(r.status) },
       { title: "", render: r => `<div class="actions">${actions(r)}</div>` },
@@ -68,7 +69,7 @@ export default async function requests(view, args = []) {
   };
 
   const actions = r => {
-    const b = (act, text, cls = "") => `<button class="btn sm ${cls}" data-act="${act}" data-id="${r.id}">${text}</button>`;
+    const b = (act, text, cls = "") => `<button class="btn sm ${cls}" data-act="${act}" data-id="${r.id}">${t(text)}</button>`;
     let html = "";
     if (mgr && r.status === "pending") html += b("approve", "Approve") + b("reject", "Reject", "danger");
     if (mgr && r.status === "approved") html += b("fulfil", "Fulfil");
@@ -80,22 +81,22 @@ export default async function requests(view, args = []) {
   const act = async (what, r) => {
     try {
       if (what === "approve" || what === "reject") {
-        formModal(`${what === "approve" ? "Approve" : "Reject"} request #${r.id}`, [{ name: "comment", label: "Comment" }],
-          async v => { await api(`/requests/${r.id}/${what}`, { method: "POST", body: v }); toast(`Request ${what}d`); load(); }, {}, what === "approve" ? "Approve" : "Reject");
+        formModal(t(what === "approve" ? "Approve request #{id}" : "Reject request #{id}", { id: r.id }), [{ name: "comment", label: "Comment" }],
+          async v => { await api(`/requests/${r.id}/${what}`, { method: "POST", body: v }); toast(what === "approve" ? "Request approved" : "Request rejected"); load(); }, {}, what === "approve" ? "Approve" : "Reject");
       }
       if (what === "fulfil") {
         const needsAsset = ["new_asset", "custom", "purchase"].includes(r.type);
         const free = needsAsset ? (await api("/assets", { params: { status: "in_stock", page_size: 100 } })).items : [];
-        formModal(`Fulfil request #${r.id}`, [
+        formModal(t("Fulfil request #{id}", { id: r.id }), [
           ...(needsAsset ? [{ name: "asset_id", label: r.type === "purchase" ? "Bought unit to give (register it in Assets first)" : "Asset to give", type: "select", options: free.map(a => ({ value: a.id, label: `${a.asset_tag} — ${a.name}` })), int: true }] : []),
           { name: "comment", label: "Comment" },
         ], async v => { await api(`/requests/${r.id}/fulfil`, { method: "POST", body: v }); toast("Request fulfilled"); load(); }, {}, "Fulfil");
       }
       if (what === "take") {
-        await api("/movements", { method: "POST", body: { product_id: r.product_id, movement_type: "out", quantity: r.quantity, request_id: r.id, reason: `Request #${r.id}` } });
+        await api("/movements", { method: "POST", body: { product_id: r.product_id, movement_type: "out", quantity: r.quantity, request_id: r.id, reason: t("Request #{id}", { id: r.id }) } });
         toast("Stock taken out"); load();
       }
-      if (what === "cancel" && confirm("Cancel this request?")) {
+      if (what === "cancel" && confirm(t("Cancel this request?"))) {
         await api(`/requests/${r.id}/cancel`, { method: "POST" }); toast("Request cancelled"); load();
       }
     } catch (e) { showError(e); }
