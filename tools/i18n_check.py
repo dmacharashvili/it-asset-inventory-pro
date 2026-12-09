@@ -1,6 +1,7 @@
 # Collect every UI text that is translated through t()/helpers, print those missing in the Georgian dictionary.
-# Usage (from the project root):  python3 tools/i18n_check.py      needs Node.js
-import re, glob, json, os, pathlib, subprocess, sys
+# Usage (from the project root):  python tools/i18n_check.py
+import re, glob, os, sys
+sys.stdout.reconfigure(encoding="utf-8")  # Georgian text in the Windows console
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "frontend")
 files = glob.glob(root + "/js/**/*.js", recursive=True)
 files = [f for f in files if "i18n" not in f]
@@ -30,8 +31,9 @@ for html in ("index.html", "app.html"):
     for m in re.finditer(r'data-i18n(?:-ph|-aria|-title)?="([^"]+)"', s):
         keys.add(m.group(1).replace("&amp;", "&"))
 keys = {k for k in keys if re.search(r"[A-Za-z]", k) and not k.startswith(("/", "#", "app:", "http")) and k not in ("", )}
-out = subprocess.run(["node", "-e", f"import('{pathlib.Path(root, 'js', 'i18n.ka.js').as_uri()}').then(m=>console.log(JSON.stringify(Object.keys(m.KA))))"], capture_output=True, text=True)
-have = set(json.loads(out.stdout)) if out.returncode == 0 else set()
+# Georgian keys are read straight from i18n.ka.js (no Node.js needed)
+ka_src = open(os.path.join(root, "js", "i18n.ka.js"), encoding="utf-8").read()
+have = set(re.findall(r'"((?:[^"\\]|\\.)*)"\s*:', ka_src))
 CODE_WORDS = {"bad","checked","click","dark","en","full","good","gray","green","ka","keydown","light","mousemove","password",
               "purple","required","scroll","selected","text","touchstart","unread","warn","wide"}
 missing = sorted(k for k in keys if k not in have and k not in CODE_WORDS)
